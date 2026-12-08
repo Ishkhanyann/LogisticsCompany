@@ -1,0 +1,388 @@
+import express from 'express';
+import multer from 'multer';
+import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { calculateRates, custodyTracking, documentLabels, paymentTerms, roleLabels, sampleTracking, shipmentFields, stagePlace, stages, supportedOrigins } from '../shared/domain.js';
+import { account, appendEvent, change, checkPassword, db, demoPassword, makeShipment, signTransfer, transferPayload, uploadedDocument, verifyLedger } from './store.js';
+
+const app = express();
+const sessions = new Map();
+const attempts = new Map();
+const demoNumbers = [sampleTracking, custodyTracking, 'TRC-AM-10484'];
+const approvers = ['supervisor', 'admin'];
+const privateDocuments = { ...documentLabels, identity: 'Ինքնությունը հաստատող փաստաթուղթ' };
+const upload = multer({
+  storage: multer.memoryStorage(), limits: { files: 6, fileSize: 3 * 1024 * 1024, fields: 30, fieldSize: 4000 },
+  fileFilter: (_req, file, done) => {
+    if (!Object.hasOwn(privateDocuments, file.fieldname) || !['application/pdf', 'image/png', 'image/jpeg', 'text/plain'].includes(file.mimetype)) {
+      return done(new HttpError(400, 'Կցեք PDF, JPG, PNG կամ TXT փաստաթուղթ։'));
+    }
+    done(null, true);
+  },
+});
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const ensure = (condition, message, status = 400) => {
+  if (!condition) throw new HttpError(status, message);
+};
+const visibleUser = ({ id, email, name, role, blocked }) => ({ id, email, name, role, blocked });
+const field = (value, max = 300) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const staff = (user) => user && !['customer', 'manufacturer'].includes(user.role);
+const owned = (shipment, user) => user && (shipment.ownerId === user.id || shipment.data.recipientEmail === user.email);
+const canSeeDetails = (shipment, user) => owned(shipment, user) || staff(user);
+
+function findShipment(source, query = '') {
+  const upper = query.trim().toUpperCase();
+  const shipment = source.shipments.find((item) => [item.number, item.batchId].includes(upper));
+  ensure(shipment, 'Այս համարով առաքում չի գտնվել։ Ստուգեք մուտքագրված տվյալները։', 404);
+  return shipment;
+}
+
+function access(req, roles) {
+  ensure(req.user, 'Շարունակելու համար մուտք գործեք։', 401);
+  ensure(!roles || roles.includes(req.user.role), 'Այս գործողությունը հասանելի չէ ձեր դերին։', 403);
+}
+
+function setSession(req, res, user) {
+  const id = randomBytes(32).toString('hex');
+  if (req.sessionId) sessions.delete(req.sessionId);
+  sessions.set(id, { userId: user.id, expires: Date.now() + 12 * 3600000 });
+  res.cookie('trace_session', id, { httpOnly: true, sameSite: 'strict', secure: process.env.TRACEAM_HTTPS === '1', maxAge: 12 * 3600000 });
+}
+
+function availableActions(shipment, user) {
+  const next = stages[shipment.stage + 1];
+  if (!user || !next || shipment.cancelled || (shipment.issue && !shipment.issue.resolvedAt)) return { dispatch: false, receive: false };
+  const holder = db.users.find((account) => account.id === shipment.holderId);
+  const expectedHolderRole = stages[shipment.stage].role;
+  const holderUnavailable = !holder || holder.blocked || (expectedHolderRole && holder.role !== expectedHolderRole);
+  const internal = next.role === expectedHolderRole;
+  const weighed = expectedHolderRole !== 'warehouse' || shipment.measuredAtStage === shipment.stage;
+  return {
+    dispatch: !shipment.pending && weighed && (internal || holderUnavailable ? approvers.includes(user.role) : shipment.holderId === user.id),
+    receive: Boolean(shipment.pending && shipment.pending.first.userId !== user.id && user.role === next.role),
+  };
+}
+
+function viewShipment(shipment, user, includeDetails = false) {
+  const events = shipment.events.map(({ height, hash, payload, timestamp, signatures }) => ({
+    height, hash, stage: payload.stage, coords: payload.coords, time: timestamp, proposedAt: payload.time,
+    signatures: signatures.map((item) => ({ role: item.role, ...(includeDetails ? { name: item.name } : {}) })),
+    ...(includeDetails ? { note: payload.note, measuredWeight: payload.measuredWeight } : {}),
+  }));
+  const { product, description, quantity, origin, weight, length, width, height } = shipment.data;
+  const packet = {
+    number: shipment.number, batchId: shipment.batchId, stage: shipment.stage, origin: shipment.origin,
+    product, description, quantity, originCode: origin, weight, length, width, height,
+    events, issue: shipment.issue, cancelled: shipment.cancelled, verified: verifyLedger(shipment),
+    tokenId: shipment.tokenId, productHash: shipment.productHash, createdAt: shipment.createdAt,
+  };
+  if (!includeDetails) return packet;
+  return {
+    ...packet, data: shipment.data, amount: shipment.amount, paidAt: shipment.paidAt,
+    docs: Object.fromEntries(Object.entries(shipment.docs).map(([key, value]) => [key, { name: value.name, digest: value.digest }])),
+    customs: shipment.customs, measuredWeight: shipment.measuredWeight,
+    holder: stages[shipment.stage].role ?? db.users.find((user) => user.id === shipment.holderId)?.role,
+    pending: shipment.pending && { id: shipment.pending.id, stage: shipment.pending.payload.stage, coords: shipment.pending.payload.coords, role: shipment.pending.first.role, time: shipment.pending.payload.time },
+    actions: availableActions(shipment, user),
+    canCancel: shipment.ownerId === user.id && shipment.stage === 0 && !shipment.pending && !shipment.cancelled,
+    canPay: owned(shipment, user) && !shipment.paidAt && !shipment.cancelled,
+    canUpload: owned(shipment, user) || ['admin', 'customs', 'operator'].includes(user.role),
+    canWithdraw: Boolean(shipment.pending && (shipment.pending.first.userId === user.id || approvers.includes(user.role))),
+  };
+}
+
+function readParcel(source) {
+  const tariff = db.tariffs.find((item) => item.code === source.origin && !item.blocked);
+  const measurements = Object.fromEntries(['weight', 'length', 'width', 'height'].map((key) => [key, Number(source[key])]));
+  ensure(tariff && Object.values(measurements).every((value) => Number.isFinite(value) && value > 0 && value <= 1000), 'Ստուգեք երկիրը, քաշը և չափերը։');
+  return { tariff, measurements };
+}
+
+function getUploads(files) {
+  const results = {};
+  for (const file of files) {
+    ensure(!results[file.fieldname], 'Յուրաքանչյուր տեսակի համար կցեք մեկ փաստաթուղթ։');
+    results[file.fieldname] = uploadedDocument(file);
+  }
+  return results;
+}
+
+app.disable('x-powered-by');
+app.use('/api', express.json({ limit: '64kb' }), (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  req.sessionId = /(?:^|;\s*)trace_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+  const session = sessions.get(req.sessionId);
+  if (session?.expires > Date.now()) req.user = db.users.find((user) => user.id === session.userId && !user.blocked);
+  else if (session) sessions.delete(req.sessionId);
+  req.body ??= {};
+  next();
+});
+
+app.get('/api/me', (req, res) => res.json(req.user ? visibleUser(req.user) : null));
+app.post('/api/login', (req, res) => {
+  const email = field(req.body.email).toLowerCase();
+  const key = req.ip + '/' + email;
+  const entry = attempts.get(key);
+  ensure(!entry || entry.until < Date.now() || entry.count < 12, 'Չափազանց շատ փորձեր։ Փորձեք մի փոքր ուշ։', 429);
+  const user = db.users.find((item) => item.email === email);
+  if (!checkPassword(user, req.body.password) || user.blocked) {
+    const until = entry?.until > Date.now() ? entry.until : Date.now() + 600000;
+    attempts.set(key, { count: until === entry?.until ? entry.count + 1 : 1, until });
+    throw new HttpError(401, 'Ստուգեք էլ․ հասցեն և գաղտնաբառը։');
+  }
+  attempts.delete(key);
+  setSession(req, res, user);
+  res.json(visibleUser(user));
+});
+app.post('/api/register', (req, res) => {
+  const name = field(req.body.name, 100);
+  const email = field(req.body.email).toLowerCase();
+  const { password } = req.body;
+  ensure(name && emailPattern.test(email) && typeof password === 'string' && password.length >= 8 && password.length <= 200, 'Նշեք ճիշտ էլ․ հասցե և առնվազն 8 նիշով գաղտնաբառ։');
+  ensure(!db.users.some((user) => user.email === email), 'Այս էլ․ հասցեն արդեն գրանցված է։', 409);
+  const user = account(name, email, password, 'customer');
+  change((draft) => draft.users.push(user));
+  setSession(req, res, user);
+  res.status(201).json(visibleUser(user));
+});
+app.post('/api/logout', (req, res) => {
+  sessions.delete(req.sessionId);
+  res.clearCookie('trace_session', { sameSite: 'strict', secure: process.env.TRACEAM_HTTPS === '1' });
+  res.json(null);
+});
+
+app.get('/api/rates', (_req, res) => res.json(db.tariffs.filter((tariff) => !tariff.blocked).map(({ code, label }) => ({ code, label }))));
+app.post('/api/quote', (req, res) => {
+  const { tariff, measurements } = readParcel(req.body);
+  res.json(calculateRates(tariff, measurements));
+});
+app.get('/api/track/:number', (req, res) => {
+  if (!req.user) ensure(demoNumbers.includes(req.params.number.toUpperCase()), 'Իրական առաքումներին հետևելու համար մուտք գործեք։', 401);
+  const shipment = findShipment(db, req.params.number);
+  res.json(viewShipment(shipment, req.user));
+});
+app.get('/api/shipments', (req, res) => {
+  access(req);
+  const shipments = db.shipments.filter((item) => staff(req.user) || owned(item, req.user));
+  res.json(shipments.map((item) => viewShipment(item, req.user, true)));
+});
+app.post('/api/shipments', (req, _res, next) => { access(req, ['customer', 'manufacturer']); next(); }, upload.any(), (req, res) => {
+  const { tariff, measurements } = readParcel(req.body);
+  const data = {};
+  for (const group of shipmentFields) {
+    for (const [name, _label, type] of group.fields) {
+      const value = name in measurements ? measurements[name] : type === 'number' ? Number(req.body[name]) : field(req.body[name], 600);
+      const valid = name in measurements || (type === 'number'
+        ? Number.isFinite(value) && value >= (name === 'value' ? 0 : 1) && value <= 1000000000
+        : Boolean(value));
+      ensure(valid, 'Լրացրեք առաքման պարտադիր դաշտերը։');
+      if (type === 'email') ensure(emailPattern.test(value), 'Ստուգեք ուղարկողի և ստացողի էլ․ հասցեները։');
+      data[name] = type === 'email' ? value.toLowerCase() : value;
+    }
+  }
+  ensure(Number.isInteger(data.quantity) && Object.hasOwn(paymentTerms, data.terms), 'Ստուգեք քանակը և վճարման պայմանները։');
+  const docs = getUploads(req.files);
+  ensure(docs.invoice && docs.waybill, 'Կցեք առևտրային հաշիվ-ապրանքագիր և բեռնագիր։');
+  const shipment = makeShipment(data, req.user, tariff, docs);
+  change((draft) => draft.shipments.unshift(shipment));
+  res.status(201).json(viewShipment(shipment, req.user, true));
+});
+app.get('/api/shipments/:number', (req, res) => {
+  access(req);
+  const shipment = findShipment(db, req.params.number);
+  ensure(canSeeDetails(shipment, req.user), 'Այս առաքման տվյալները հասանելի չեն։', 403);
+  res.json(viewShipment(shipment, req.user, true));
+});
+app.post('/api/shipments/:number/documents', (req, _res, next) => { access(req); next(); }, upload.any(), (req, res) => {
+  const docs = getUploads(req.files);
+  ensure(Object.keys(docs).length > 0, 'Ընտրեք փաստաթուղթ։');
+  const updated = change((draft) => {
+    const item = findShipment(draft, req.params.number);
+    ensure(owned(item, req.user) || ['admin', 'customs', 'operator'].includes(req.user.role), 'Փաստաթուղթ կցելու թույլտվություն չունեք։', 403);
+    ensure(!item.cancelled && item.stage < 7 && !item.pending, 'Փաստաթղթերի տվյալներն այժմ փոփոխման ենթակա չեն։', 409);
+    Object.assign(item.docs, docs);
+    item.customs = null;
+    return item;
+  });
+  res.json(viewShipment(updated, req.user, true));
+});
+app.get('/api/shipments/:number/documents/:kind', (req, res) => {
+  access(req);
+  const shipment = findShipment(db, req.params.number);
+  ensure(canSeeDetails(shipment, req.user), 'Փաստաթուղթը հասանելի չէ։', 403);
+  const file = Object.hasOwn(shipment.docs, req.params.kind) && shipment.docs[req.params.kind];
+  ensure(file, 'Փաստաթուղթը չի գտնվել։', 404);
+  res.attachment(file.name).type(file.type).set('X-Content-Type-Options', 'nosniff').send(Buffer.from(file.content, 'base64'));
+});
+
+function updateShipment(req, callback) {
+  return change((draft) => {
+    const shipment = findShipment(draft, req.params.number);
+    ensure(canSeeDetails(shipment, req.user), 'Այս առաքման տվյալները հասանելի չեն։', 403);
+    ensure(!shipment.cancelled, 'Առաքումը չեղարկված է։', 409);
+    callback(shipment);
+    return shipment;
+  });
+}
+
+app.post('/api/shipments/:number/:action', (req, res) => {
+  access(req);
+  const user = req.user;
+  const action = req.params.action;
+  if (action === 'scan') {
+    const item = findShipment(db, req.params.number);
+    const actions = availableActions(item, user);
+    ensure(actions.dispatch || actions.receive, 'QR փոխանցումը հասանելի չէ ձեր հաշվով։', 403);
+    ensure(item.number === field(req.body.code).toUpperCase(), 'QR կոդը չի համապատասխանում ընտրված փաթեթին։');
+    const token = randomBytes(18).toString('hex');
+    sessions.get(req.sessionId).scan = {
+      token, number: item.number, stage: item.stage, pendingId: item.pending?.id, expires: Date.now() + 600000,
+    };
+    return res.json({ scanToken: token });
+  }
+  const updated = updateShipment(req, (item) => {
+    switch (action) {
+      case 'dispatch':
+      case 'receive': {
+        const session = sessions.get(req.sessionId);
+        const scan = session?.scan;
+        ensure(scan?.expires > Date.now() && scan.token === req.body.scanToken && scan.number === item.number
+          && scan.stage === item.stage && scan.pendingId === item.pending?.id, 'Նախ սկանավորեք փաթեթի QR կոդը։', 409);
+        ensure(checkPassword(user, req.body.password), 'Ստորագրությունը հաստատելու համար ստուգեք գաղտնաբառը։', 401);
+        ensure(availableActions(item, user)[action], 'Փոխանցումն այս պահին հասանելի չէ։', 409);
+        if (action === 'dispatch') {
+          ensure(item.stage !== 6 || item.customs?.verified, 'Նախ հաստատեք մաքսային փաստաթղթերը։', 409);
+          const coords = req.body.coords ?? stagePlace(item.stage + 1, item.origin).coords;
+          ensure(Array.isArray(coords) && coords.length === 2 && coords.every(Number.isFinite) && Math.abs(coords[0]) <= 180 && Math.abs(coords[1]) <= 90, 'Ստուգեք GPS կոորդինատները։');
+          const payload = transferPayload(item, item.stage + 1, coords, field(req.body.note));
+          item.pending = { id: randomBytes(12).toString('hex'), payload, first: signTransfer(payload, user) };
+        } else {
+          const { id, payload, first } = item.pending;
+          ensure(id === req.body.pendingId, 'Փոխանցումը փոխվել է։ Վերաբացեք QR փոխանցումը։', 409);
+          ensure(payload.previousHash === item.events.at(-1).hash, 'Փոխանցման նախորդ գրառումը փոխվել է։', 409);
+          appendEvent(item, payload, [first, signTransfer(payload, user)], user.id);
+        }
+        break;
+      }
+      case 'pay':
+        ensure(owned(item, user), 'Վճարումը կարող է կատարել առաքման հաճախորդը։', 403);
+        item.paidAt ??= new Date().toISOString();
+        break;
+      case 'cancel':
+        ensure(item.ownerId === user.id && item.stage === 0 && !item.pending, 'Փոխանցված առաքումը հնարավոր չէ չեղարկել։', 409);
+        item.cancelled = true;
+        break;
+      case 'withdraw':
+        ensure(item.pending && (item.pending.first.userId === user.id || approvers.includes(user.role)), 'Այս փոխանցումը չեղարկելու թույլտվություն չունեք։', 403);
+        item.pending = null;
+        break;
+      case 'weigh': {
+        access(req, ['warehouse']);
+        const weight = Number(req.body.weight);
+        const holder = db.users.find((account) => account.id === item.holderId);
+        const authorized = item.holderId === user.id || !holder || holder.blocked || holder.role !== user.role;
+        ensure(weight > 0 && weight <= 1000 && stages[item.stage].role === 'warehouse' && authorized && !item.pending, 'Մուտքագրեք փաստացի քաշը պահեստում գտնվող փաթեթի համար։');
+        item.measuredWeight = weight;
+        item.measuredAtStage = item.stage;
+        break;
+      }
+      case 'customs': {
+        access(req, ['customs']);
+        const checks = ['description', 'value', 'payment', 'origin', 'recipient'];
+        const fee = Number(req.body.fee ?? 0);
+        ensure(item.stage < 7, 'Փաստաթղթերի ստուգումը հասանելի չէ այս փուլում։', 409);
+        ensure(item.docs.invoice && item.docs.waybill && (item.docs.paymentProof || item.paidAt)
+          && Array.isArray(req.body.checks) && checks.every((key) => req.body.checks.includes(key)), 'Ստուգեք բոլոր տվյալները և վճարման փաստաթուղթը։');
+        ensure(Number.isFinite(fee) && fee >= 0 && fee <= 1000000000 && (!fee || req.body.paid === true), 'Գրանցեք մաքսային վճարումը։');
+        item.customs = { verified: true, time: new Date().toISOString(), fee, paid: Boolean(req.body.paid) };
+        break;
+      }
+      case 'issue': {
+        access(req, ['operator', 'admin', 'supervisor', 'customs', 'courier', 'warehouse']);
+        const issue = { title: field(req.body.title), cause: field(req.body.cause, 600), next: field(req.body.next, 600) };
+        ensure(issue.title && issue.cause && issue.next, 'Նշեք խնդիրը, պատճառը և հաջորդ քայլերը։');
+        item.issue = { ...issue, time: new Date().toISOString(), resolvedAt: null };
+        break;
+      }
+      case 'resolve':
+        access(req, ['operator', 'admin', 'supervisor', 'customs', 'courier', 'warehouse']);
+        ensure(item.issue && !item.issue.resolvedAt, 'Բաց խնդիր չի գտնվել։');
+        item.issue.resolvedAt = new Date().toISOString();
+        break;
+      default: throw new HttpError(404, 'Գործողությունը չի գտնվել։');
+    }
+  });
+  if (action === 'dispatch' || action === 'receive') delete sessions.get(req.sessionId).scan;
+  res.json(viewShipment(updated, user, true));
+});
+
+app.get('/api/admin', (req, res) => {
+  access(req, ['admin']);
+  res.json({ users: db.users.map(visibleUser), tariffs: db.tariffs, origins: supportedOrigins.map(({ code, label }) => ({ code, label })) });
+});
+app.post('/api/admin/users', (req, res) => {
+  access(req, ['admin']);
+  const { id, blocked, password } = req.body;
+  const name = field(req.body.name, 100);
+  const email = field(req.body.email).toLowerCase();
+  const role = req.body.role;
+  ensure(emailPattern.test(email) && name && typeof role === 'string' && Object.hasOwn(roleLabels, role), 'Ստուգեք օգտատիրոջ տվյալները։');
+  const user = change((draft) => {
+    const existing = draft.users.find((user) => user.id === id);
+    ensure(!id || existing, 'Օգտատերը չի գտնվել։', 404);
+    ensure(id !== req.user.id || (!blocked && role === 'admin'), 'Սեփական ադմինիստրատորի հաշիվը չի կարելի ապաակտիվացնել։');
+    ensure(!draft.users.some((item) => item.id !== id && item.email === email), 'Այս էլ․ հասցեն արդեն գրանցված է։', 409);
+    if (!existing) {
+      ensure(typeof password === 'string' && password.length >= 8 && password.length <= 200, 'Գաղտնաբառը պետք է ունենա առնվազն 8 նիշ։');
+      const added = account(name, email, password, role);
+      draft.users.push(added);
+      return added;
+    }
+    Object.assign(existing, { name, email, role, blocked: Boolean(blocked) });
+    return existing;
+  });
+  res.json(visibleUser(user));
+});
+app.post('/api/admin/tariffs', (req, res) => {
+  access(req, ['admin']);
+  const base = Number(req.body.base);
+  const perKg = Number(req.body.perKg);
+  ensure([base, perKg].every((rate) => Number.isInteger(rate) && rate >= 0 && rate <= 1000000), 'Մուտքագրեք սակագինը դրամով։');
+  const updated = change((draft) => {
+    const origin = supportedOrigins.find((item) => item.code === req.body.code);
+    let tariff = draft.tariffs.find((item) => item.code === req.body.code);
+    ensure(origin, 'Առաքման երկիրը չի գտնվել։', 404);
+    if (!tariff) {
+      tariff = { code: origin.code, label: origin.label, place: origin.place };
+      draft.tariffs.push(tariff);
+    }
+    return Object.assign(tariff, { base, perKg, blocked: req.body.blocked === true });
+  });
+  res.json(updated);
+});
+app.get('/api/demo', (_req, res) => {
+  res.json({ password: demoPassword, roles: Object.keys(roleLabels) });
+});
+
+app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Էջը չի գտնվել։')));
+app.use((error, _req, res, _next) => {
+  if (!error.status && !(error instanceof multer.MulterError)) console.error(error);
+  res.status(error.status || (error instanceof multer.MulterError ? 400 : 500)).json({
+    error: error instanceof HttpError ? error.message : error instanceof multer.MulterError ? 'Ստուգեք կցորդների քանակը և չափը (մինչև 3 ՄԲ)։' : 'Չհաջողվեց կատարել գործողությունը։ Փորձեք կրկին։',
+  });
+});
+
+const dist = resolve('dist');
+if (existsSync(dist)) {
+  app.use(express.static(dist));
+  app.get(/.*/, (_req, res) => res.sendFile(resolve(dist, 'index.html')));
+}
+app.listen(Number(process.env.PORT || 3001), process.env.TRACEAM_HOST || '127.0.0.1', () => {
+  console.log('TraceAM API ready');
+});
