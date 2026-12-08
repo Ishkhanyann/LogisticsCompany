@@ -7,6 +7,7 @@
     "jsqr": "^1.4.0",
     "lucide-react": "^1.89.0",
     "multer": "^2.5.0",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -23,10 +24,10 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k npm:dev:api npm:dev:web",
-    "dev:api": "node --watch server/index.js",
+    "dev:api": "node --watch server/start.js",
     "dev:web": "vite",
     "build": "vite build",
-    "start": "node server/index.js"
+    "start": "node server/start.js"
   },
   "private": true
 }

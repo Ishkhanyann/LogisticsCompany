@@ -158,7 +158,7 @@ export function LoginPage({ register, next, onLogin }) {
       {!register && <div className="demo-list"><button className="text-link" type="button" onClick={() => toggleDemo(!demo)} aria-expanded={demo}>Փորձնական հաշիվներ <ChevronRight size={15} /></button>
         {demo && <><p>Ընտրեք դերը՝ մուտքի դաշտերը լրացնելու համար։</p>
           <ErrorNote>{demoData.error}</ErrorNote>
-          <div>{demoData.data?.roles.map((role) => <button type="button" className="chip" key={role} onClick={() => { setEmail(role + '@trace.am'); setPassword(demoData.data.password); }}>{roleLabels[role]}</button>)}</div>
+          <div>{demoData.data?.roles.map((role) => <button type="button" className="chip" key={role} onClick={() => { setEmail(role + '@trace.am'); setPassword(demoData.data.password ?? ''); }}>{roleLabels[role]}</button>)}</div>
         </>}
       </div>}
     </form>

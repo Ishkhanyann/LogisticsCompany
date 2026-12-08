@@ -1,10 +1,8 @@
 import { createHash, generateKeyPairSync, randomBytes, scryptSync, sign, timingSafeEqual, verify } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
 import { calculateRates, custodyTracking, origins, roleLabels, sampleTracking, stagePlace } from '../shared/domain.js';
 
-export const demoPassword = 'TraceAM2026!';
-const databaseFile = resolve(process.env.TRACEAM_DB || '.data/traceam.json');
+export const hosted = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production' && Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+export const demoPassword = process.env.TRACEAM_DEMO_PASSWORD || (hosted ? null : 'TraceAM2026!');
 const genesis = '0'.repeat(64);
 export const hash = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const identifier = () => randomBytes(12).toString('hex');
@@ -92,7 +90,10 @@ export function makeShipment(data, user, tariff, docs, number = 'TRC-AM-' + rand
   return shipment;
 }
 
-function seed() {
+export function seed() {
+  if (hosted && (!demoPassword || demoPassword.length < 16 || demoPassword === 'TraceAM2026!')) {
+    throw new Error('Set a private TRACEAM_DEMO_PASSWORD of at least 16 characters before provisioning the first hosted database.');
+  }
   const users = Object.keys(roleLabels).map((role) => account(roleLabels[role], role + '@trace.am', demoPassword, role));
   const get = (role) => users.find((user) => user.role === role);
   const example = {
@@ -133,28 +134,5 @@ function seed() {
     next: 'Անձնական էջում կցեք ծագման հավաստագիրը կամ դիմեք ուղարկողին այն ստանալու համար։',
     time: dateAt(12), resolvedAt: null,
   };
-  return { users, shipments: [sample, demo, held], tariffs: origins };
-}
-
-function save(data) {
-  mkdirSync(dirname(databaseFile), { recursive: true });
-  const temporary = databaseFile + '.tmp';
-  writeFileSync(temporary, JSON.stringify(data, null, 2), { mode: 0o600 });
-  renameSync(temporary, databaseFile);
-}
-
-export let db;
-if (existsSync(databaseFile)) {
-  db = JSON.parse(readFileSync(databaseFile, 'utf8'));
-} else {
-  db = seed();
-  save(db);
-}
-
-export function change(update) {
-  const next = structuredClone(db);
-  const result = update(next);
-  save(next);
-  db = next;
-  return result;
+  return { users, shipments: [sample, demo, held], tariffs: origins, sessions: {}, attempts: {} };
 }
