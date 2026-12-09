@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowRight, Box, Calculator, ChevronRight, CircleHelp, Clock3, Package, Plane, QrCode, Route, ShieldCheck, Truck, UserRound } from 'lucide-react';
-import { custodyTracking, roleLabels, sampleTracking, stages } from '../shared/domain';
-import { ActionLink, api, dram, ErrorNote, Loading, navigate, PageIntro, TextField, useData } from './common';
-import { RouteCard, TrackingForm } from './tracking';
+import { ArrowDownRight, ArrowLeft, ArrowRight, Box, Calculator, ChevronRight, CircleHelp, Clock3, Eye, EyeOff, Package, Plane, QrCode, Route, ShieldCheck, Truck, UserRound } from 'lucide-react';
+import { custodyTracking, roleLabels, sampleTracking } from '../shared/domain';
+import { ActionLink, api, dram, ErrorNote, navigate, PageIntro, TextField, useData } from './common';
+import { TrackingForm } from './tracking';
 import heroImage from '../assets/cargo-hero.webp';
 
 const services = [
@@ -13,7 +13,6 @@ const services = [
 ];
 
 export function Home({ user }) {
-  const { data: shipment, error, loading } = useData('/track/' + sampleTracking, 8000);
   const sampleUrl = '/tracking?number=' + sampleTracking;
   return <main>
     <section className="hero" style={{ '--hero-image': 'url(' + heroImage + ')' }}>
@@ -29,7 +28,6 @@ export function Home({ user }) {
         <a className="hero-shipment" href={'#' + sampleUrl}>
           <div className="hero-shipment-top"><span className="air-icon"><Plane size={20} /></span>
             <div><small>ՓՈՐՁՆԱԿԱՆ ԱՌԱՔՈՒՄ</small><strong>{sampleTracking}</strong></div>
-            <span className="live-pill"><i /> {shipment ? stages[shipment.stage].status : 'Ճանապարհին է'}</span>
           </div>
           <div className="hero-mini-route">
             <div><small>DE</small><span>Գերմանիա</span></div>
@@ -47,15 +45,6 @@ export function Home({ user }) {
           <ArrowRight className="quick-arrow" size={16} />
         </a>)}
       </div>
-    </section>
-    <section className="shell homepage-route">
-      <div className="section-heading">
-        <div><div className="eyebrow"><span /> ԵՐԹՈՒՂԻ</div><h2>Առաքման ճանապարհը</h2><p>Տեսեք՝ որտեղ է փաթեթը և ինչ փուլեր են դեռ առջևում։</p></div>
-        <a className="button outline section-action" href={'#' + sampleUrl}>Դիտել հետագծումը <ArrowRight size={16} /></a>
-      </div>
-      {shipment && <RouteCard shipment={shipment} preview />}
-      {loading && <Loading />}
-      <ErrorNote>{error}</ErrorNote>
     </section>
     <section className="shell homepage-news">
       <div className="section-heading"><div><div className="eyebrow"><span /> ՆՈՐՈՒԹՅՈՒՆՆԵՐ ԵՎ ՈՒՂԵՑՈՒՅՑ</div><h2>Պատրաստվեք առաքմանը</h2></div></div>
@@ -130,6 +119,7 @@ export function LoginPage({ register, next, onLogin }) {
   const demoData = useData(demo ? '/demo' : null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(event) {
@@ -151,7 +141,15 @@ export function LoginPage({ register, next, onLogin }) {
       <h2>{register ? 'Ստեղծել հաշիվ' : 'Մուտք գործել'}</h2>
       {register && <TextField label="Անուն և ազգանուն" name="name" autoComplete="name" required />}
       <TextField label="Էլ․ հասցե" type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-      <TextField label="Գաղտնաբառ" type="password" name="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required />
+      <div className="field password-field">
+        <label htmlFor="auth-password">Գաղտնաբառ</label>
+        <div className="password-input">
+          <input id="auth-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required />
+          <button className="icon-button" type="button" aria-label={showPassword ? 'Թաքցնել գաղտնաբառը' : 'Ցույց տալ գաղտնաբառը'} onClick={() => setShowPassword((shown) => !shown)}>
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        </div>
+      </div>
       <ErrorNote>{error}</ErrorNote>
       <button className="button primary" type="submit" disabled={busy}>{register ? 'Գրանցվել' : 'Մուտք գործել'} <ArrowRight size={18} /></button>
       <p className="auth-switch">{register ? 'Արդեն ունե՞ք հաշիվ։' : 'Դեռ չունե՞ք հաշիվ։'} <a href={'#/' + (register ? 'login' : 'register') + (next ? '?next=' + encodeURIComponent(next) : '')}>{register ? 'Մուտք գործել' : 'Գրանցվել'}</a></p>

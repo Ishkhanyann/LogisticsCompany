@@ -33,6 +33,10 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const staff = (user) => user && !['customer', 'manufacturer'].includes(user.role);
 const owned = (shipment, user) => user && (shipment.ownerId === user.id || !hosted && shipment.data.recipientEmail === user.email);
 const canSeeDetails = (shipment, user) => owned(shipment, user) || staff(user);
+const hasOpenIssue = (shipment) => shipment.issue && !shipment.issue.resolvedAt;
+const inCustomsQueue = (shipment) => !shipment.cancelled &&
+  (stages[shipment.stage].role === 'customs' ||
+    (shipment.pending && stages[shipment.pending.payload.stage].role === 'customs'));
 
 function findShipment(source, query = '') {
   const upper = query.trim().toUpperCase();
@@ -71,7 +75,7 @@ function newSession(req, state, user) {
 
 function availableActions(shipment, { db, user }) {
   const next = stages[shipment.stage + 1];
-  if (!user || !next || shipment.cancelled || (shipment.issue && !shipment.issue.resolvedAt)) return { dispatch: false, receive: false };
+  if (!user || !next || shipment.cancelled || hasOpenIssue(shipment)) return { dispatch: false, receive: false };
   const holder = db.users.find((account) => account.id === shipment.holderId);
   const expectedHolderRole = stages[shipment.stage].role;
   const holderUnavailable = !holder || holder.blocked || (expectedHolderRole && holder.role !== expectedHolderRole);
@@ -102,6 +106,7 @@ function viewShipment(shipment, req, includeDetails = false) {
     ...packet, data: shipment.data, amount: shipment.amount, paidAt: shipment.paidAt,
     docs: Object.fromEntries(Object.entries(shipment.docs).map(([key, value]) => [key, { name: value.name, digest: value.digest }])),
     customs: shipment.customs, measuredWeight: shipment.measuredWeight,
+    needsCustomsClearance: inCustomsQueue(shipment),
     holder: stages[shipment.stage].role ?? db.users.find((user) => user.id === shipment.holderId)?.role,
     pending: shipment.pending && { id: shipment.pending.id, stage: shipment.pending.payload.stage, coords: shipment.pending.payload.coords, role: shipment.pending.first.role, time: shipment.pending.payload.time },
     actions: availableActions(shipment, req),
@@ -193,7 +198,9 @@ app.get('/api/track/:number', (req, res) => {
 });
 app.get('/api/shipments', (req, res) => {
   access(req);
-  const shipments = req.db.shipments.filter((item) => staff(req.user) || owned(item, req.user));
+  const shipments = req.db.shipments.filter((item) => req.user.role === 'customs'
+    ? inCustomsQueue(item)
+    : staff(req.user) || owned(item, req.user));
   res.json(shipments.map((item) => viewShipment(item, req, true)));
 });
 app.post('/api/shipments', (req, _res, next) => { access(req, ['customer', 'manufacturer']); next(); }, upload.any(), async (req, res) => {
@@ -215,8 +222,12 @@ app.post('/api/shipments', (req, _res, next) => { access(req, ['customer', 'manu
   ensure(docs.invoice && docs.waybill, 'Կցեք առևտրային հաշիվ-ապրանքագիր և բեռնագիր։');
   const shipment = await mutate(req, (draft) => {
     access(req, ['customer', 'manufacturer']);
+    const manufacturer = req.user.role === 'manufacturer';
+    if (manufacturer) ensure(docs.paymentProof?.content && req.body.paymentConfirmed === 'true',
+      'Խմբաքանակը գրանցելու համար կցեք վճարման փաստաթուղթը և հաստատեք վճարումը։');
     const { tariff } = readParcel(draft, req.body);
     const shipment = makeShipment(data, req.user, tariff, docs);
+    if (manufacturer) shipment.paidAt = shipment.createdAt;
     draft.shipments.unshift(shipment);
     return shipment;
   });
@@ -332,7 +343,8 @@ app.post('/api/shipments/:number/:action', async (req, res) => {
         access(req, ['customs']);
         const checks = ['description', 'value', 'payment', 'origin', 'recipient'];
         const fee = Number(req.body.fee ?? 0);
-        ensure(item.stage < 7, 'Փաստաթղթերի ստուգումը հասանելի չէ այս փուլում։', 409);
+        ensure(inCustomsQueue(item), 'Փաստաթղթերի ստուգումը հասանելի չէ այս փուլում։', 409);
+        ensure(!hasOpenIssue(item), 'Մաքսային ստուգումից առաջ խնդիրը պետք է լուծի վերահսկողը։', 409);
         ensure(item.docs.invoice && item.docs.waybill && (item.docs.paymentProof || item.paidAt)
           && Array.isArray(req.body.checks) && checks.every((key) => req.body.checks.includes(key)), 'Ստուգեք բոլոր տվյալները և վճարման փաստաթուղթը։');
         ensure(Number.isFinite(fee) && fee >= 0 && fee <= 1000000000 && (!fee || req.body.paid === true), 'Գրանցեք մաքսային վճարումը։');
@@ -341,14 +353,16 @@ app.post('/api/shipments/:number/:action', async (req, res) => {
       }
       case 'issue': {
         access(req, ['operator', 'admin', 'supervisor', 'customs', 'courier', 'warehouse']);
+        ensure(req.user.role !== 'customs' || inCustomsQueue(item), 'Առաքումը մաքսային հերթում չէ։', 409);
+        ensure(!hasOpenIssue(item), 'Առաքումն արդեն ունի բաց խնդիր։', 409);
         const issue = { title: field(req.body.title), cause: field(req.body.cause, 600), next: field(req.body.next, 600) };
         ensure(issue.title && issue.cause && issue.next, 'Նշեք խնդիրը, պատճառը և հաջորդ քայլերը։');
         item.issue = { ...issue, time: new Date().toISOString(), resolvedAt: null };
         break;
       }
       case 'resolve':
-        access(req, ['operator', 'admin', 'supervisor', 'customs', 'courier', 'warehouse']);
-        ensure(item.issue && !item.issue.resolvedAt, 'Բաց խնդիր չի գտնվել։');
+        access(req, ['supervisor']);
+        ensure(hasOpenIssue(item), 'Բաց խնդիր չի գտնվել։');
         item.issue.resolvedAt = new Date().toISOString();
         break;
       default: throw new HttpError(404, 'Գործողությունը չի գտնվել։');

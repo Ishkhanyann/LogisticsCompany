@@ -66,7 +66,7 @@ function App() {
   let content;
   if (path === '/') content = <Home user={user} />;
   else if (path === '/services') content = <ServicesPage section={query.get('section')} />;
-  else if (path === '/tracking') content = <TrackingPage key={user?.id ?? 'public'} number={query.get('number') || ''} user={user} />;
+  else if (path === '/tracking') content = <TrackingPage key={route + ':' + (user?.id ?? 'public')} number={query.get('number') || ''} user={user} />;
   else if (path === '/quote') content = <QuotePage />;
   else if (path === '/login' || path === '/register') content = <LoginPage key={path} register={path === '/register'} next={query.get('next')} onLogin={setUser} />;
   else if (path === '/workspace' || path.startsWith('/workspace/') || path.startsWith('/shipment/')) {

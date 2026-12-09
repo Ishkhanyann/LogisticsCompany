@@ -31,7 +31,6 @@ npm run dev
 | Մաքսային մասնագետ | `customs@trace.am` |
 | Սուրհանդակ | `courier@trace.am` |
 | Ադմինիստրատոր | `admin@trace.am` |
-| Կառավարիչ | `manager@trace.am` |
 
 ## Փորձարկել փոխանցումը
 

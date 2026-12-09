@@ -57,8 +57,8 @@ export function Brand() {
   </a>;
 }
 
-export function Pill({ shipment }) {
-  const status = shipment.cancelled ? 'Չեղարկված է' : shipment.issue && !shipment.issue.resolvedAt ? 'Պահանջում է ուշադրություն' : stages[shipment.stage].status;
+export function Pill({ shipment, label }) {
+  const status = shipment.cancelled ? 'Չեղարկված է' : shipment.issue && !shipment.issue.resolvedAt ? 'Պահանջում է ուշադրություն' : label ?? stages[shipment.stage].status;
   return <span className={'status-pill' + (shipment.cancelled ? ' muted' : shipment.issue && !shipment.issue.resolvedAt ? ' warning' : '')}><i />{status}</span>;
 }
 
@@ -80,11 +80,15 @@ export function TextField({ label, children, className, ...props }) {
   return <label className={'field ' + (className || '')}><span>{label}</span>{children ?? <input {...props} />}</label>;
 }
 
-export function FileField({ name, label, required }) {
+export function FileField({ name, label, required, onFileChange }) {
   const [file, setFile] = useState('');
   return <label className="file-field">
     <CloudUpload size={19} /><span>{label}{required && ' *'}<small>{file || 'PDF, JPG, PNG կամ TXT · մինչև 3 ՄԲ'}</small></span>
-    <input name={name} type="file" required={required} accept=".pdf,.jpg,.jpeg,.png,.txt" aria-label={label} onChange={(event) => setFile(event.target.files[0]?.name || '')} />
+    <input name={name} type="file" required={required} accept=".pdf,.jpg,.jpeg,.png,.txt" aria-label={label} onChange={(event) => {
+      const selected = event.target.files[0];
+      setFile(selected?.name || '');
+      onFileChange?.(selected);
+    }} />
   </label>;
 }
 

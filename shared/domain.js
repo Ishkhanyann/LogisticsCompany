@@ -7,7 +7,6 @@ export const roleLabels = {
   customs: 'Մաքսային մասնագետ',
   courier: 'Սուրհանդակ',
   admin: 'Ադմինիստրատոր',
-  manager: 'Կառավարիչ',
 };
 
 export const sampleTracking = 'TRC-AM-10482';
@@ -76,7 +75,7 @@ export const shipmentFields = [
   ] },
   { label: 'Ստացող', fields: [
     ['recipientName', 'Անուն / ընկերություն'], ['recipientEmail', 'Էլ․ հասցե', 'email'],
-    ['recipientAddress', 'Առաքման հասցե, Երևան'], ['recipientPhone', 'Հեռախոս', 'tel'],
+    ['recipientAddress', 'Առաքման հասցե'], ['recipientPhone', 'Հեռախոս', 'tel'],
   ] },
   { label: 'Ապրանք և փաթեթ', fields: [
     ['product', 'Ապրանքի անվանում'], ['description', 'Ապրանքի նկարագրություն'],

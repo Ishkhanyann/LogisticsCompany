@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChartNoAxesCombined, CircleAlert, CreditCard, Download, Pencil, Plus, Truck, Users } from 'lucide-react';
+import { ChartNoAxesCombined, CircleAlert, CreditCard, Download, Pencil, Plus, Search, Truck, Users } from 'lucide-react';
 import { roleLabels, stages } from '../shared/domain';
 import { api, download, dram, Empty, ErrorNote, Loading, Modal, PageIntro, TextField, useData } from './common';
 
@@ -66,14 +66,10 @@ function AdminForm({ kind, item, newOrigins, close, done }) {
 
 export function Reports() {
   const result = useData('/shipments');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [filter, setFilter] = useState('');
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLocaleLowerCase();
   const delayed = (item) => !item.cancelled && item.stage < stages.length - 1 && (Boolean(item.issue && !item.issue.resolvedAt) || Date.now() - new Date(item.createdAt).getTime() > 7 * 86400000);
-  const rows = result.data?.filter((item) => {
-    const date = item.createdAt.slice(0, 10);
-    return (!from || date >= from) && (!to || date <= to) && (!filter || (filter === 'delay' ? delayed(item) : filter === 'delivered' ? item.stage === stages.length - 1 : Boolean(item.paidAt)));
-  }) || [];
+  const rows = result.data?.filter((item) => [item.number, item.batchId, item.product].some((value) => value.toLocaleLowerCase().includes(needle))) ?? [];
   const revenue = rows.reduce((total, item) => total + (item.paidAt ? item.amount : 0), 0);
   const delays = rows.filter(delayed).length;
   const series = [
@@ -92,12 +88,8 @@ export function Reports() {
     download('\ufeff' + table.map((row) => row.map(escape).join(',')).join('\r\n'), 'traceam-report.csv', 'text/csv;charset=utf-8');
   }
   return <>
-    <PageIntro eyebrow="ՎԵՐԼՈՒԾՈՒԹՅՈՒՆ" title="Հաշվետվություններ" description="Դիտեք պատվերների ծավալը, ստացված վճարումները և ուշացումները։"><button className="button primary" type="button" onClick={exportCsv} disabled={!result.data || from && to && from > to}><Download size={17} /> Արտահանել CSV</button></PageIntro>
-    <div className="panel report-filters">
-      <TextField label="Սկսած" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
-      <TextField label="Մինչև" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
-      <TextField label="Պատվերների տեսակ"><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="">Բոլորը</option><option value="delay">Ուշացած</option><option value="delivered">Հանձնված</option><option value="paid">Վճարված</option></select></TextField>
-    </div>
+    <PageIntro eyebrow="ՎԵՐԼՈՒԾՈՒԹՅՈՒՆ" title="Հաշվետվություններ" description="Դիտեք պատվերների ծավալը, ստացված վճարումները և ուշացումները։"><button className="button primary" type="button" onClick={exportCsv} disabled={!result.data}><Download size={17} /> Արտահանել CSV</button></PageIntro>
+    <label className="search-field report-search"><Search size={17} /><input aria-label="Որոնել առաքում" placeholder="Որոնել…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     {result.loading && <Loading />}
     <ErrorNote>{result.error}</ErrorNote>
     {result.data && <>
@@ -105,7 +97,7 @@ export function Reports() {
         <article className="panel metric" key={label}><span className="square-icon"><Icon size={20} /></span><small>{label}</small><strong>{value}</strong></article>,
       )}</div>
       <section className="panel report-chart"><h2><ChartNoAxesCombined size={22} /> Պատվերներն ըստ կարգավիճակի</h2>
-        {rows.length ? <ul>{series.map(([label, count]) => <li key={label}><span>{label}</span><progress max={rows.length} value={count} aria-label={label} /><strong>{count}</strong></li>)}</ul> : <Empty>Այս զտիչներով տվյալներ չկան։</Empty>}
+        {rows.length ? <ul>{series.map(([label, count]) => <li key={label}><span>{label}</span><progress max={rows.length} value={count} aria-label={label} /><strong>{count}</strong></li>)}</ul> : <Empty>Առաքումներ չեն գտնվել։</Empty>}
         <p>Ուշացած են համարվում բաց խնդիր ունեցող կամ յոթ օրից ավելի ընթացքի մեջ գտնվող առաքումները։</p>
       </section>
     </>}

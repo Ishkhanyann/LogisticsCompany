@@ -119,6 +119,7 @@ export function seed() {
   });
   sample.paidAt = dateAt(37);
   const demo = makeShipment({ ...example, product: 'Ապակե տարաներ', description: 'Փորձնական խմբաքանակ՝ QR փոխանցումը ցուցադրելու համար' }, manufacturer, origins[0], docs, custodyTracking, dateAt(12));
+  demo.paidAt = demo.createdAt;
   const payload = transferPayload(demo, 1, stagePlace(1, demo.origin).coords);
   demo.pending = { id: identifier(), payload, first: signTransfer(payload, manufacturer) };
   const held = makeShipment({ ...example, product: 'Տեքստիլ պարագաներ', description: 'Բամբակյա գործվածքների խմբաքանակ' }, get('customer'), origins[0], docs, 'TRC-AM-10484', dateAt(70));

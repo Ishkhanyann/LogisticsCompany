@@ -17,6 +17,16 @@ function upgrade(state) {
   return state;
 }
 
+function removeManagers(state) {
+  const ids = new Set(state.users.filter((user) => user.role === 'manager').map((user) => user.id));
+  if (!ids.size) return false;
+  state.users = state.users.filter((user) => !ids.has(user.id));
+  for (const [key, session] of Object.entries(state.sessions)) {
+    if (ids.has(session.userId)) delete state.sessions[key];
+  }
+  return true;
+}
+
 function saveFile(state) {
   mkdirSync(dirname(databaseFile), { recursive: true });
   const temporary = databaseFile + '.tmp';
@@ -45,8 +55,13 @@ async function prepareRemote() {
       await client.query('SELECT pg_advisory_xact_lock(194014630)');
       // The original JSON key order is part of existing ledger signatures.
       await client.query('CREATE TABLE IF NOT EXISTS traceam_state (id INTEGER PRIMARY KEY, body TEXT NOT NULL)');
-      const { rowCount } = await client.query('SELECT id FROM traceam_state WHERE id = 1');
-      if (!rowCount) await client.query('INSERT INTO traceam_state (id, body) VALUES (1, $1)', [JSON.stringify(seed())]);
+      const { rows } = await client.query('SELECT body FROM traceam_state WHERE id = 1 FOR UPDATE');
+      if (!rows.length) {
+        await client.query('INSERT INTO traceam_state (id, body) VALUES (1, $1)', [JSON.stringify(seed())]);
+      } else {
+        const state = upgrade(JSON.parse(rows[0].body));
+        if (removeManagers(state)) await client.query('UPDATE traceam_state SET body = $1 WHERE id = 1', [JSON.stringify(state)]);
+      }
     }).catch((error) => {
       initialization = undefined;
       throw error;
@@ -63,11 +78,10 @@ export async function readDatabase() {
   }
   if (process.env.VERCEL === '1') throw new Error('Set DATABASE_URL in the Vercel project.');
   if (!localState) {
-    if (existsSync(databaseFile)) localState = upgrade(JSON.parse(readFileSync(databaseFile, 'utf8')));
-    else {
-      localState = seed();
-      saveFile(localState);
-    }
+    const exists = existsSync(databaseFile);
+    const state = exists ? upgrade(JSON.parse(readFileSync(databaseFile, 'utf8'))) : seed();
+    if (!exists || removeManagers(state)) saveFile(state);
+    localState = state;
   }
   return localState;
 }

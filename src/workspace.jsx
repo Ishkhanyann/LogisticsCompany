@@ -9,14 +9,13 @@ const TransferModal = lazy(() => import('./transfer').then((module) => ({ defaul
 
 const roles = {
   customer: { title: 'Անձնական էջ', text: 'Դիտեք ձեր առաքումները, ծանուցումները և վճարումները։', icon: LayoutDashboard, headings: ['Ակտիվ առաքումներ', 'Չվճարված', 'Ծանուցումներ'] },
-  manufacturer: { title: 'Արտադրողի վահանակ', text: 'Գրանցեք խմբաքանակներ, ստացեք QR պիտակ և հաստատեք ուղարկումը։', icon: Box, headings: ['Գրանցված խմբաքանակներ', 'Սպասում են ուղարկման', 'Փոխանցված խմբաքանակներ'] },
+  manufacturer: { title: 'Արտադրողի վահանակ', text: 'Գրանցեք խմբաքանակներ, ստացեք QR պիտակ և հաստատեք ուղարկումը։', icon: Box, headings: ['Գրանցված խմբաքանակներ', 'Պատրաստ են ուղարկման', 'Փոխանցված խմբաքանակներ'] },
   operator: { title: 'Լոգիստիկ օպերատորի էջ', text: 'Սկանավորեք փաթեթը և հաստատեք պահառության փոխանցումը։', icon: QrCode, headings: ['Սպասում են ընդունման', 'Ուղարկելու ենթակա', 'Բաց խնդիրներ'] },
-  supervisor: { title: 'Վերահսկողի վահանակ', text: 'Հետևեք ամբողջ շղթային, ստուգեք ստորագրությունները և տեսեք խնդիրները։', icon: Activity, headings: ['Ընդհանուր առաքումներ', 'Սպասող ստորագրություններ', 'Բաց խնդիրներ'] },
+  supervisor: { title: 'Վերահսկողի վահանակ', text: 'Հետևեք ամբողջ շղթային, ստուգեք ստորագրությունները և լուծեք առաքումների խնդիրները։', icon: Activity, headings: ['Ընդհանուր առաքումներ', 'Սպասող ստորագրություններ', 'Բաց խնդիրներ'] },
   warehouse: { title: 'Պահեստի էջ', text: 'Ընդունեք փաթեթները, գրանցեք փաստացի քաշը և պատրաստեք հաջորդ փոխանցումը։', icon: Warehouse, headings: ['Սպասում են ընդունման', 'Պահեստում', 'Բաց խնդիրներ'] },
   customs: { title: 'Մաքսային էջ', text: 'Նախապես ստուգեք փաստաթղթերը, գրանցեք վճարումը և հաստատեք մաքսազերծումը։', icon: ShieldCheck, headings: ['Ստուգման ենթակա', 'Մաքսային կետում', 'Բաց խնդիրներ'] },
   courier: { title: 'Սուրհանդակի էջ', text: 'Ընդունեք տեղական պատվերները և հաստատեք հանձնումը։', icon: Truck, headings: ['Սպասում են ընդունման', 'Սուրհանդակի մոտ', 'Հանձնված'] },
   admin: { title: 'Ադմինիստրատորի վահանակ', text: 'Կառավարեք առաքումները, օգտատերերի իրավունքները և սակագները։', icon: Users, headings: ['Ընդհանուր առաքումներ', 'Սպասող ստորագրություններ', 'Բաց խնդիրներ'] },
-  manager: { title: 'Կառավարչի վահանակ', text: 'Դիտեք պատվերների ընթացքն ու ամփոփ հաշվետվությունները։', icon: ChartNoAxesCombined, headings: ['Ընդհանուր առաքումներ', 'Հանձնված', 'Բաց խնդիրներ'] },
 };
 
 const terminal = stages.length - 1;
@@ -25,6 +24,20 @@ const problem = (item) => item.issue && !item.issue.resolvedAt;
 const list = (items, predicate) => items.filter(predicate).length;
 const identityDocuments = { ...documentLabels, identity: 'Ինքնությունը հաստատող փաստաթուղթ' };
 const customsChecks = { description: 'Ապրանքի նկարագրություն', value: 'Հայտարարված արժեք', payment: 'Վճարման փաստաթուղթ', origin: 'Ծագման երկիր', recipient: 'Ստացողի տվյալներ' };
+const warehouseStock = (item) => item.holder === 'warehouse' && active(item);
+const batchStatus = (item) => item.cancelled ? null : item.stage > 0 ? 'transferred' : item.pending ? 'ready' : 'registered';
+const shipmentFilters = {
+  manufacturer: [
+    ['registered', 'Գրանցված', (item) => batchStatus(item) === 'registered'],
+    ['ready', 'Պատրաստ է ուղարկման', (item) => batchStatus(item) === 'ready'],
+    ['transferred', 'Փոխանցված', (item) => batchStatus(item) === 'transferred'],
+  ],
+  supervisor: [
+    ['all', 'Բոլոր փաթեթները', () => true],
+    ['clear', 'Առանց խնդիրների փաթեթներ', (item) => !problem(item)],
+    ['issues', 'Խնդիրներով փաթեթներ', problem],
+  ],
+};
 
 function navigation(role) {
   const overview = [['/workspace', 'Ընդհանուր տեսք', LayoutDashboard]];
@@ -35,7 +48,6 @@ function navigation(role) {
   ];
   if (role === 'admin') return [...overview, ['/workspace/orders', 'Պատվերների կառավարում', ClipboardList], ['/workspace/admin', 'Օգտատերեր և սակագներ', Users], ['/workspace/reports', 'Հաշվետվություններ', ChartNoAxesCombined]];
   if (role === 'operator') return [...overview, ['/workspace/orders', 'Պատվերների կառավարում', ClipboardList]];
-  if (role === 'manager') return [...overview, ['/workspace/reports', 'Հաշվետվություններ', ChartNoAxesCombined]];
   return overview;
 }
 
@@ -51,20 +63,30 @@ export function WorkspaceLayout({ user, path, children }) {
   </main>;
 }
 
-function ShipmentTable({ items, title = 'Առաքումներ', search = true }) {
+function ShipmentTable({ items, title = 'Առաքումներ', role }) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(role === 'supervisor' ? 'all' : '');
+  const options = shipmentFilters[role];
+  const matchesFilter = options?.find(([value]) => value === filter)?.[2];
   const needle = query.trim().toLocaleLowerCase();
-  const filtered = items.filter((item) => (!needle || (item.number + ' ' + item.batchId + ' ' + item.product).toLocaleLowerCase().includes(needle))
-    && (!filter || (filter === 'issue' ? problem(item) : filter === 'active' ? active(item) : !active(item))));
+  const filtered = items.filter((item) => {
+    const searchable = [item.number, item.batchId, item.product];
+    if (role === 'supervisor' && problem(item)) searchable.push(item.issue.title);
+    return searchable.some((value) => value.toLocaleLowerCase().includes(needle)) && (!matchesFilter || matchesFilter(item));
+  });
   return <section className="panel table-panel">
     <div className="table-heading"><h2>{title}</h2>
-      {search && <div className="table-tools"><label className="search-field"><Search size={17} /><input aria-label="Որոնել առաքում" placeholder="Որոնել…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        <select aria-label="Զտել ըստ կարգավիճակի" value={filter} onChange={(event) => setFilter(event.target.value)}><option value="">Բոլոր կարգավիճակները</option><option value="active">Ակտիվ</option><option value="issue">Բաց խնդիրով</option><option value="closed">Ավարտված</option></select></div>}
+      <div className="table-tools"><label className="search-field"><Search size={17} /><input aria-label="Որոնել առաքում" placeholder="Որոնել…" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
     </div>
+    {options && <div className="queue-tabs" role="group" aria-label="Զտել փաթեթները">
+      {options.map(([value, label]) => <button className={'chip' + (filter === value ? ' selected' : '')} type="button" key={value} aria-pressed={filter === value}
+        onClick={() => setFilter(filter === value && role === 'manufacturer' ? '' : value)}>{label}</button>)}
+    </div>}
     {filtered.length ? <div className="table-scroll"><table><thead><tr><th>Հետագծման համար</th><th>Ապրանք</th><th>Կարգավիճակ</th><th>Վերջին գրառում</th><th><span className="sr-only">Բացել առաքումը</span></th></tr></thead>
       <tbody>{filtered.map((item) => <tr key={item.number}>
-        <td><a className="table-number" href={'#/shipment/' + item.number}>{item.number}</a><small>{item.batchId}</small></td><td>{item.product}</td><td><Pill shipment={item} /></td>
+        <td><a className="table-number" href={'#/shipment/' + item.number}>{item.number}</a><small>{item.batchId}</small></td>
+        <td>{item.product}{role === 'supervisor' && problem(item) && <small>{item.issue.title}</small>}</td>
+        <td><Pill shipment={item} label={role === 'manufacturer' ? options.find(([value]) => value === batchStatus(item))?.[1] : undefined} /></td>
         <td>{dateLabel(item.events.at(-1)?.time)}</td><td><a className="icon-button" aria-label={'Բացել ' + item.number} href={'#/shipment/' + item.number}><ArrowRight size={18} /></a></td>
       </tr>)}</tbody>
     </table></div> : <Empty>Առաքումներ չեն գտնվել։</Empty>}
@@ -78,32 +100,29 @@ function metrics(items, role) {
   const delivered = list(items, (item) => item.stage === terminal);
   switch (role) {
     case 'customer': return [list(items, active), list(items, (item) => item.canPay), issueCount];
-    case 'manufacturer': return [items.length, dispatch, list(items, (item) => item.stage > 0)];
+    case 'manufacturer': return ['registered', 'ready', 'transferred'].map((status) => list(items, (item) => batchStatus(item) === status));
     case 'operator': return [receive, dispatch, issueCount];
-    case 'warehouse': return [receive, list(items, (item) => item.holder === 'warehouse' && active(item)), issueCount];
-    case 'customs': return [list(items, (item) => item.stage < 7 && active(item) && !item.customs?.verified), list(items, (item) => item.stage === 6 && active(item)), issueCount];
+    case 'warehouse': return [receive, list(items, warehouseStock), list(items, (item) => warehouseStock(item) && problem(item))];
+    case 'customs': return [list(items, (item) => !item.customs?.verified), list(items, (item) => item.holder === 'customs'), issueCount];
     case 'courier': return [receive, list(items, (item) => item.holder === 'courier' && active(item)), delivered];
-    case 'manager': return [items.length, delivered, issueCount];
     default: return [items.length, list(items, (item) => item.pending), issueCount];
   }
 }
 
 function roleQueue(items, role, tab) {
-  if (tab === 'orders' || ['customer', 'manufacturer', 'admin', 'supervisor', 'manager'].includes(role)) return items;
-  if (role === 'customs') return items.filter((item) => active(item) && item.stage < 7 && (!item.customs?.verified || item.stage === 6));
-  if (role === 'warehouse' || role === 'courier') return items.filter((item) => item.actions.receive || item.holder === role);
+  if (tab === 'orders' || ['customer', 'manufacturer', 'admin', 'supervisor', 'customs'].includes(role)) return items;
+  if (role === 'warehouse') return items.filter((item) => warehouseStock(item) || item.pending && stages[item.pending.stage].role === 'warehouse');
+  if (role === 'courier') return items.filter((item) => item.actions.receive || item.holder === role);
   return items.filter((item) => item.actions.receive || item.actions.dispatch || item.holder === role || problem(item));
 }
 
 export function Dashboard({ user, tab }) {
-  const [queueView, setQueueView] = useState('');
   const { data, error, loading } = useData('/shipments', 8000);
   const role = roles[user.role];
   const values = metrics(data ?? [], user.role);
   const showCreate = ['customer', 'manufacturer'].includes(user.role);
   const title = tab === 'orders' ? 'Պատվերների կառավարում' : tab === 'shipments' ? user.role === 'manufacturer' ? 'Իմ խմբաքանակները' : 'Իմ առաքումները' : role.title;
-  let queue = data ? roleQueue(data, user.role, tab) : [];
-  if (queueView) queue = queue.filter((item) => queueView === 'incoming' ? item.actions.receive : queueView === 'outgoing' ? item.actions.dispatch || item.holder === user.role : problem(item));
+  const queue = roleQueue(data ?? [], user.role, tab);
   return <>
     <PageIntro eyebrow={roleLabels[user.role].toLocaleUpperCase('hy-AM')} title={title} description={role.text}>
       {showCreate && <a href="#/workspace/new" className="button primary"><PackagePlus size={17} /> {user.role === 'manufacturer' ? 'Նոր խմբաքանակ' : 'Նոր առաքում'}</a>}
@@ -118,10 +137,7 @@ export function Dashboard({ user, tab }) {
       {!tab && user.role === 'operator' && data.some((item) => item.number === custodyTracking && item.actions.receive) && <section className="panel workspace-demo">
         <span className="square-icon"><QrCode size={21} /></span><div><h3>Փորձնական փոխանցումը պատրաստ է</h3><p>Արտադրողը ստորագրել է {custodyTracking} խմբաքանակի ուղարկումը։</p></div><ActionLink to={'/shipment/' + custodyTracking + '?receive=1'}>Սկանավորել և ընդունել</ActionLink>
       </section>}
-      {!tab && ['operator', 'warehouse', 'courier', 'supervisor'].includes(user.role) && <div className="queue-tabs">
-        {[['', 'Բոլորը'], ['incoming', 'Ընդունում'], ['outgoing', 'Ուղարկում'], ['issues', 'Խնդիրներ']].map(([value, label]) => <button className={'chip' + (queueView === value ? ' selected' : '')} type="button" key={label} onClick={() => setQueueView(value)}>{label}</button>)}
-      </div>}
-      <ShipmentTable items={queue} title={user.role === 'manufacturer' ? 'Խմբաքանակներ' : tab === 'orders' ? 'Բոլոր պատվերները' : 'Առաքումներ'} />
+      <ShipmentTable items={queue} role={user.role} title={user.role === 'manufacturer' ? 'Խմբաքանակներ' : tab === 'orders' ? 'Բոլոր պատվերները' : 'Առաքումներ'} />
     </>}
   </>;
 }
@@ -130,6 +146,9 @@ export function NewShipment({ user }) {
   const rates = useData('/rates');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const manufacturer = user.role === 'manufacturer';
+  const [paymentAttached, setPaymentAttached] = useState(false);
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   async function submit(event) {
     event.preventDefault();
     setError('');
@@ -151,8 +170,16 @@ export function NewShipment({ user }) {
     <PageIntro eyebrow="ԱՌԱՔՄԱՆ ԳՐԱՆՑՈՒՄ" title={user.role === 'manufacturer' ? 'Նոր խմբաքանակ' : 'Նոր առաքում'} description="Լրացրեք տեղեկությունները և կցեք փաստաթղթերը՝ հետագծման համար ու QR պիտակ ստանալու համար։" />
     <form onSubmit={submit} className="panel standard-form shipment-form">
       {shipmentFields.map((group) => <fieldset key={group.label}><legend>{group.label}</legend><div className="form-grid">{group.fields.map(([name, label, type]) => input(name, label, type))}</div></fieldset>)}
-      <fieldset><legend>Առաքման փաստաթղթեր</legend><div className="form-grid">{Object.entries(documentLabels).map(([name, label]) => <FileField key={name} name={name} label={label} required={name === 'invoice' || name === 'waybill'} />)}</div></fieldset>
-      <ErrorNote>{error || rates.error || (rates.data?.length === 0 ? 'Այս պահին ակտիվ սակագին չկա։' : '')}</ErrorNote><button className="button primary" type="submit" disabled={busy || !rates.data?.length}><PackagePlus size={18} /> {busy ? 'Գրանցվում է…' : 'Գրանցել առաքումը'}</button>
+      <fieldset><legend>Առաքման փաստաթղթեր</legend><div className="form-grid">{Object.entries(documentLabels).map(([name, label]) => <FileField key={name} name={name} label={label}
+        required={name === 'invoice' || name === 'waybill' || manufacturer && name === 'paymentProof'}
+        onFileChange={manufacturer && name === 'paymentProof' ? (file) => {
+          setPaymentAttached(Boolean(file?.size));
+          setPaymentConfirmed(false);
+        } : undefined} />)}</div></fieldset>
+      {manufacturer && <label className="check-line"><input name="paymentConfirmed" type="checkbox" value="true" checked={paymentConfirmed}
+        disabled={!paymentAttached} onChange={(event) => setPaymentConfirmed(event.target.checked)} required /> Հաստատում եմ, որ առաքման վճարումը կատարված է։</label>}
+      {manufacturer && <p className="form-hint">Խմբաքանակը գրանցելու համար կցեք վճարման փաստաթուղթը և հաստատեք վճարումը։</p>}
+      <ErrorNote>{error || rates.error || (rates.data?.length === 0 ? 'Այս պահին ակտիվ սակագին չկա։' : '')}</ErrorNote><button className="button primary" type="submit" disabled={busy || !rates.data?.length || manufacturer && !paymentConfirmed}><PackagePlus size={18} /> {busy ? 'Գրանցվում է…' : 'Գրանցել առաքումը'}</button>
     </form>
   </>;
 }
@@ -201,6 +228,9 @@ export function ShipmentDetail({ user, number, query }) {
   const [modal, setModal] = useState(query.get('receive') ? 'receive' : '');
   const [notice, setNotice] = useState(query.get('created') ? 'Առաքումը գրանցված է։ Հետագծման համարն ու QR պիտակը պատրաստ են։' : '');
   const shipment = result.data;
+  const openIssue = shipment && problem(shipment);
+  const canReportIssue = ['operator', 'admin', 'supervisor', 'customs', 'courier', 'warehouse'].includes(user.role)
+    && (user.role !== 'customs' || shipment?.needsCustomsClearance);
   function update(data, message) { result.update(data); setNotice(message); setModal(''); }
   async function post(action, body, message) { update(await api('/shipments/' + number + '/' + action, body), message); }
   return <main className="shell page">
@@ -211,6 +241,7 @@ export function ShipmentDetail({ user, number, query }) {
       <PageIntro eyebrow={'ԱՌԱՔՈՒՄ · ' + shipment.number} title={shipment.product} description={shipment.description}><Pill shipment={shipment} /></PageIntro>
       {notice && <p className="signature-result" role="status"><ShieldCheck size={18} /> {notice}</p>}
       <IssueBanner issue={shipment.issue} />
+      {openIssue && user.role !== 'supervisor' && <p className="form-hint">Խնդրի լուծումը հաստատում է վերահսկողը։</p>}
       <section className="panel workspace-demo detail-actions">
         <span className="square-icon"><QrCode size={22} /></span>
         <div><h3>Փաթեթի պիտակ և փոխանցում</h3><p>{shipment.pending ? 'Առաջին ստորագրությունը գրանցված է։ Սպասում է ' + roleLabels[stages[shipment.pending.stage].role].toLocaleLowerCase('hy-AM') + 'ի ստորագրությանը։' : 'Batch ID · ' + shipment.batchId}</p></div>
@@ -254,8 +285,9 @@ export function ShipmentDetail({ user, number, query }) {
         {shipment.canCancel && <button className="button outline danger" type="button" onClick={() => setModal('cancel')}>Չեղարկել առաքումը</button>}
         {shipment.canWithdraw && <button className="button outline danger" type="button" onClick={() => setModal('withdraw')}>Հետ կանչել փոխանցումը</button>}
         {user.role === 'warehouse' && shipment.holder === 'warehouse' && !shipment.pending && <button className="button outline" type="button" onClick={() => setModal('weigh')}>Գրանցել փաստացի քաշը</button>}
-        {user.role === 'customs' && shipment.stage < 7 && <button className="button primary" type="button" onClick={() => setModal('customs')}><FileCheck2 size={17} /> {shipment.customs?.verified ? 'Դիտել / թարմացնել մաքսային ստուգումը' : 'Ստուգել մաքսային փաստաթղթերը'}</button>}
-        {['operator', 'admin', 'supervisor', 'customs', 'courier', 'warehouse'].includes(user.role) && <button className="button outline" type="button" onClick={() => setModal(problem(shipment) ? 'resolve' : 'issue')}><CircleAlert size={17} /> {problem(shipment) ? 'Նշել որպես լուծված' : 'Գրանցել խնդիր'}</button>}
+        {user.role === 'customs' && shipment.needsCustomsClearance && !openIssue && <button className="button primary" type="button" onClick={() => setModal('customs')}><FileCheck2 size={17} /> {shipment.customs?.verified ? 'Դիտել / թարմացնել մաքսային ստուգումը' : 'Ստուգել մաքսային փաստաթղթերը'}</button>}
+        {openIssue && user.role === 'supervisor' && <button className="button outline" type="button" onClick={() => setModal('resolve')}><CircleAlert size={17} /> Նշել որպես լուծված</button>}
+        {!openIssue && canReportIssue && <button className="button outline" type="button" onClick={() => setModal('issue')}><CircleAlert size={17} /> Գրանցել խնդիր</button>}
       </div>}
       <Suspense fallback={<Loading />}>
         {modal === 'qr' && <QrLabel shipment={shipment} close={() => setModal('')} />}
@@ -287,7 +319,7 @@ function DetailForm({ kind, shipment, close, post }) {
       } else if (kind === 'customs') {
         await post(kind, { checks: form.getAll('checks'), fee: form.get('fee'), paid: form.has('paid') }, 'Մաքսային ստուգումը պահպանված է։');
       } else {
-        await post(kind, Object.fromEntries(form), kind === 'weigh' ? 'Փաստացի քաշը գրանցված է։' : 'Խնդիրը տեսանելի է հետագծման էջում։');
+        await post(kind, Object.fromEntries(form), kind === 'weigh' ? 'Փաստացի քաշը գրանցված է։' : 'Խնդիրը գրանցված է և սպասում է վերահսկողի լուծմանը։');
       }
     } catch (failure) { setError(failure.message); setBusy(false); }
   }

@@ -59,7 +59,7 @@ function drawRoute(ctx, points, completed) {
   paint(points.slice(0, completed + 1));
 }
 
-function JourneyMap({ stops, current, selected, selection, selectStop, showHistory }) {
+function JourneyMap({ stops, current, selected, selection, selectStop }) {
   const wrapper = useRef();
   const canvas = useRef();
   const drag = useRef();
@@ -134,7 +134,7 @@ function JourneyMap({ stops, current, selected, selection, selectStop, showHisto
       {(index === selected || (index === 0 || index === stops.length - 1)
         && (!points[selected] || Math.hypot(points[index][0] - points[selected][0], points[index][1] - points[selected][1]) > 52)) && <span>{stop.name}</span>}
     </button>)}
-    {showHistory && width > 0 && stops.map((stop, index) => {
+    {width > 0 && stops.map((stop, index) => {
       const earlier = stop.events.at(-2);
       if (!earlier) return null;
       const [x, y] = projection(earlier.coords);
@@ -146,7 +146,7 @@ function JourneyMap({ stops, current, selected, selection, selectStop, showHisto
         onClick={() => selectStop(index, earlier)} />;
     })}
     <div className="map-legend"><span><i /> Անցած</span><span><i /> Ընթացիկ</span><span><i /> Հաջորդ</span></div>
-    {showHistory && focused && <div className="map-event">
+    {focused && <div className="map-event">
       <strong>{stages[focused.stage].label}</strong>
       <time dateTime={focused.time}>{dateLabel(focused.time)}</time>
     </div>}
@@ -154,14 +154,14 @@ function JourneyMap({ stops, current, selected, selection, selectStop, showHisto
   </div>;
 }
 
-export function RouteCard({ shipment, preview = false }) {
+function RouteCard({ shipment }) {
   const stops = routeStops(shipment);
   const current = stops.findLastIndex((stop) => stop.event);
   const [selection, setSelection] = useState(null);
   const selected = selection?.index ?? current;
   const selectStop = (index, event) => setSelection({ index, event });
   return <div className="route-card">
-    <JourneyMap stops={stops} current={current} selected={selected} selection={selection} selectStop={selectStop} showHistory={!preview} />
+    <JourneyMap stops={stops} current={current} selected={selected} selection={selection} selectStop={selectStop} />
     <aside className="route-timeline">
       <div className="route-heading"><div className="square-icon"><Route size={19} /></div><div><h3>Երթուղու փուլերը</h3><small>{shipment.number}</small></div></div>
       <ol>
@@ -173,7 +173,6 @@ export function RouteCard({ shipment, preview = false }) {
           </button>
         </li>)}
       </ol>
-      {preview && <ActionLink to={'/tracking?number=' + shipment.number}>Բացել առաքման մանրամասները</ActionLink>}
     </aside>
   </div>;
 }
