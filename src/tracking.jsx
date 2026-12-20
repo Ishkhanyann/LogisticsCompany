@@ -5,6 +5,7 @@ import { feature } from 'topojson-client';
 import atlas from 'world-atlas/countries-110m.json';
 import { itinerary, places, roleLabels, sampleTracking, stagePlace, stages } from '../shared/domain';
 import { ActionLink, CopyButton, dateLabel, Empty, ErrorNote, Loading, Modal, PageIntro, Pill, navigate, useData } from './common';
+import { t } from './i18n';
 
 const countries = feature(atlas, atlas.objects.countries);
 const countryLabels = [
@@ -22,8 +23,8 @@ export function TrackingForm({ defaultValue = '', className = '' }) {
     if (number) navigate('/tracking?number=' + encodeURIComponent(number));
   }
   return <form className={'tracking-form ' + className} onSubmit={search}>
-    <div className="track-input"><Search size={21} /><input aria-label="Հետագծման համար" placeholder="Մուտքագրեք հետագծման համարը" value={value} onChange={(event) => setValue(event.target.value)} required maxLength={70} /></div>
-    <button className="button lime" type="submit">Հետևել <ArrowRight size={19} /></button>
+    <div className="track-input"><Search size={21} /><input aria-label={t('Հետագծման համար')} placeholder={t('Մուտքագրեք հետագծման համարը')} value={value} onChange={(event) => setValue(event.target.value)} required maxLength={70} /></div>
+    <button className="button lime" type="submit">{t('Հետևել')} <ArrowRight size={19} /></button>
   </form>;
 }
 
@@ -108,8 +109,8 @@ function JourneyMap({ stops, current, selected, selection, selectStop }) {
     for (const [name, longitude, latitude, water] of countryLabels) {
       const [x, y] = projection([longitude, latitude]);
       ctx.fillStyle = water ? '#7e9f96' : '#73877e';
-      ctx.font = (water ? 'italic 600 ' : '650 ') + '9px "Noto Sans Armenian Variable", sans-serif';
-      if (points.every(([px, py]) => Math.hypot(x - px, y - py) > 31)) ctx.fillText(name, x, y);
+      ctx.font = (water ? 'italic 600 ' : '650 ') + '9px "Inter Variable", "Noto Sans Armenian Variable", sans-serif';
+      if (points.every(([px, py]) => Math.hypot(x - px, y - py) > 31)) ctx.fillText(t(name), x, y);
     }
     drawRoute(ctx, points, current);
   });
@@ -120,19 +121,19 @@ function JourneyMap({ stops, current, selected, selection, selectStop }) {
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={(event) => { if (drag.current) setOffset([event.clientX - drag.current[0], event.clientY - drag.current[1]]); }}
     onLostPointerCapture={() => { drag.current = null; }} />
-    <span className="map-caption"><Route size={14} /> Երթուղու քարտեզ</span>
+    <span className="map-caption"><Route size={14} /> {t('Երթուղու քարտեզ')}</span>
     <div className="map-controls">
-      <button type="button" aria-label="Խոշորացնել" onClick={() => setZoom((level) => Math.min(2.2, level + 0.25))}><Plus size={17} /></button>
-      <button type="button" aria-label="Փոքրացնել" onClick={() => setZoom((level) => Math.max(0.7, level - 0.25))}><Minus size={17} /></button>
-      <button type="button" aria-label="Վերականգնել քարտեզը" onClick={() => { setZoom(1); setOffset([0, 0]); }}><LocateFixed size={15} /></button>
+      <button type="button" aria-label={t('Խոշորացնել')} onClick={() => setZoom((level) => Math.min(2.2, level + 0.25))}><Plus size={17} /></button>
+      <button type="button" aria-label={t('Փոքրացնել')} onClick={() => setZoom((level) => Math.max(0.7, level - 0.25))}><Minus size={17} /></button>
+      <button type="button" aria-label={t('Վերականգնել քարտեզը')} onClick={() => { setZoom(1); setOffset([0, 0]); }}><LocateFixed size={15} /></button>
     </div>
     {width > 0 && stops.map((stop, index) => <button key={stop.place} type="button"
       className={'map-pin ' + (index === current ? 'current' : index < current ? 'complete' : 'future') + (index === selected ? ' selected' : '')}
       style={{ left: points[index][0], top: points[index][1] }} onClick={() => selectStop(index)}
-      aria-label={stop.name + (index === current ? ' · ընթացիկ վայր' : '')} aria-pressed={index === selected}>
+      aria-label={index === current ? t('{place} · ընթացիկ վայր', { place: t(stop.name) }) : t(stop.name)} aria-pressed={index === selected}>
       {index === current ? <Truck size={15} /> : index < current ? <Check size={12} /> : <i />}
       {(index === selected || (index === 0 || index === stops.length - 1)
-        && (!points[selected] || Math.hypot(points[index][0] - points[selected][0], points[index][1] - points[selected][1]) > 52)) && <span>{stop.name}</span>}
+        && (!points[selected] || Math.hypot(points[index][0] - points[selected][0], points[index][1] - points[selected][1]) > 52)) && <span>{t(stop.name)}</span>}
     </button>)}
     {width > 0 && stops.map((stop, index) => {
       const earlier = stop.events.at(-2);
@@ -140,14 +141,14 @@ function JourneyMap({ stops, current, selected, selection, selectStop }) {
       const [x, y] = projection(earlier.coords);
       const [latestX, latestY] = points[index];
       const near = Math.hypot(x - latestX, y - latestY) < 24;
-      return <button type="button" className="map-history-pin" key={earlier.hash} title={stages[earlier.stage].label}
+      return <button type="button" className="map-history-pin" key={earlier.hash} title={t(stages[earlier.stage].label)}
         style={{ left: near ? latestX - 16 : x, top: near ? latestY + 14 : y }}
-        aria-label={stages[earlier.stage].label + ' · ' + dateLabel(earlier.time)}
+        aria-label={t(stages[earlier.stage].label) + ' · ' + dateLabel(earlier.time)}
         onClick={() => selectStop(index, earlier)} />;
     })}
-    <div className="map-legend"><span><i /> Անցած</span><span><i /> Ընթացիկ</span><span><i /> Հաջորդ</span></div>
+    <div className="map-legend"><span><i /> {t('Անցած')}</span><span><i /> {t('Ընթացիկ')}</span><span><i /> {t('Հաջորդ')}</span></div>
     {focused && <div className="map-event">
-      <strong>{stages[focused.stage].label}</strong>
+      <strong>{t(stages[focused.stage].label)}</strong>
       <time dateTime={focused.time}>{dateLabel(focused.time)}</time>
     </div>}
     <small className="map-credit">Natural Earth</small>
@@ -163,13 +164,13 @@ function RouteCard({ shipment }) {
   return <div className="route-card">
     <JourneyMap stops={stops} current={current} selected={selected} selection={selection} selectStop={selectStop} />
     <aside className="route-timeline">
-      <div className="route-heading"><div className="square-icon"><Route size={19} /></div><div><h3>Երթուղու փուլերը</h3><small>{shipment.number}</small></div></div>
+      <div className="route-heading"><div className="square-icon"><Route size={19} /></div><div><h3>{t('Երթուղու փուլերը')}</h3><small>{shipment.number}</small></div></div>
       <ol>
         {stops.map((stop, index) => <li key={stop.place} className={index === current ? 'active' : index < current ? 'complete' : 'future'}>
           <button type="button" className={index === selected ? 'selected' : ''} onClick={() => selectStop(index)}>
             <span className="timeline-bullet">{index < current ? <Check size={12} /> : index === current ? <MapPin size={13} /> : <i />}</span>
-            <span><strong>{stop.name}, {stop.country}</strong><small>{stop.event && index === selected ? dateLabel(stop.event.time) : stop.label}</small></span>
-            {index === current && <span className="current-label">Ընթացիկ</span>}
+            <span><strong>{t(stop.name)}, {t(stop.country)}</strong><small>{stop.event && index === selected ? dateLabel(stop.event.time) : t(stop.label)}</small></span>
+            {index === current && <span className="current-label">{t('Ընթացիկ')}</span>}
           </button>
         </li>)}
       </ol>
@@ -179,7 +180,7 @@ function RouteCard({ shipment }) {
 
 export function IssueBanner({ issue }) {
   if (!issue || issue.resolvedAt) return null;
-  return <section className="issue-banner"><AlertTriangle size={23} /><div><strong>{issue.title}</strong><p>{issue.cause}</p><p><b>Հաջորդ քայլը</b> · {issue.next}</p></div></section>;
+  return <section className="issue-banner"><AlertTriangle size={23} /><div><strong>{t(issue.title)}</strong><p>{t(issue.cause)}</p><p><b>{t('Հաջորդ քայլը')}</b> · {t(issue.next)}</p></div></section>;
 }
 
 export function Passport({ shipment }) {
@@ -187,23 +188,23 @@ export function Passport({ shipment }) {
   const event = shipment.events.at(-1);
   return <>
     <section className="panel passport-teaser">
-      <span className="square-icon"><Fingerprint size={22} /></span><div><h3>Ապրանքի թվային անձնագիր</h3><p>Batch ID · {shipment.batchId}</p></div>
-      <button type="button" className="button outline" onClick={() => setOpen(true)}>Բացել անձնագիրը <ChevronRight size={16} /></button>
+      <span className="square-icon"><Fingerprint size={22} /></span><div><h3>{t('Ապրանքի թվային անձնագիր')}</h3><p>Batch ID · {shipment.batchId}</p></div>
+      <button type="button" className="button outline" onClick={() => setOpen(true)}>{t('Բացել անձնագիրը')} <ChevronRight size={16} /></button>
     </section>
-    {open && <Modal title="Ապրանքի թվային անձնագիր" close={() => setOpen(false)}>
-      <p className="soft-label"><Fingerprint size={18} /> NFT · Ուսումնական գրանցամատյան</p>
+    {open && <Modal title={t('Ապրանքի թվային անձնագիր')} close={() => setOpen(false)}>
+      <p className="soft-label"><Fingerprint size={18} /> NFT · {t('Ուսումնական գրանցամատյան')}</p>
       <dl className="detail-grid">
-        <div><dt>Ապրանք</dt><dd>{shipment.product}</dd></div><div><dt>Խմբաքանակ</dt><dd>{shipment.batchId}</dd></div>
-        <div><dt>Թոքենի ID</dt><dd className="break-code">{shipment.tokenId}</dd></div><div><dt>Ստեղծվել է</dt><dd>{dateLabel(shipment.createdAt)}</dd></div>
+        <div><dt>{t('Ապրանք')}</dt><dd>{t(shipment.product)}</dd></div><div><dt>{t('Խմբաքանակ')}</dt><dd>{shipment.batchId}</dd></div>
+        <div><dt>{t('Թոքենի ID')}</dt><dd className="break-code">{shipment.tokenId}</dd></div><div><dt>{t('Ստեղծվել է')}</dt><dd>{dateLabel(shipment.createdAt)}</dd></div>
       </dl>
-      <div className="hash-block"><small>Վերջին բլոկի հեշ · SHA-256</small><code>{event.hash}</code><CopyButton value={event.hash} /></div>
-      <div className="hash-block"><small>Խմբաքանակի տվյալների հեշ</small><code>{shipment.productHash}</code><CopyButton value={shipment.productHash} /></div>
-      <p className="signature-result"><ShieldCheck size={18} /> {shipment.verified ? 'Հեշերի կապը և թվային ստորագրությունները ստուգված են։' : 'Գրանցամատյանի ամբողջականությունը չի հաստատվել։'}</p>
-      <details className="passport-ledger"><summary>Դիտել բլոկներն ու ստորագրությունները</summary>
+      <div className="hash-block"><small>{t('Վերջին բլոկի հեշ')} · SHA-256</small><code>{event.hash}</code><CopyButton value={event.hash} /></div>
+      <div className="hash-block"><small>{t('Խմբաքանակի տվյալների հեշ')}</small><code>{shipment.productHash}</code><CopyButton value={shipment.productHash} /></div>
+      <p className="signature-result"><ShieldCheck size={18} /> {shipment.verified ? t('Հեշերի կապը և թվային ստորագրությունները ստուգված են։') : t('Գրանցամատյանի ամբողջականությունը չի հաստատվել։')}</p>
+      <details className="passport-ledger"><summary>{t('Դիտել բլոկներն ու ստորագրությունները')}</summary>
         {shipment.events.toReversed().map((entry) => <div className="hash-block" key={entry.height}>
-          <small>#{entry.height} · {stages[entry.stage].label} · {dateLabel(entry.time)}</small>
+          <small>#{entry.height} · {t(stages[entry.stage].label)} · {dateLabel(entry.time)}</small>
           <code>{entry.hash}</code><CopyButton value={entry.hash} />
-          <small>{entry.signatures.map((signer) => signer.name ?? roleLabels[signer.role]).join(' + ')}</small>
+          <small>{entry.signatures.map((signer) => t(signer.name ?? roleLabels[signer.role])).join(' + ')}</small>
         </div>)}
       </details>
     </Modal>}
@@ -214,41 +215,41 @@ export function TrackingPage({ number, user }) {
   const result = useData(number ? '/track/' + encodeURIComponent(number) : null, 8000);
   const shipment = result.data;
   return <main className="shell page tracking-page">
-    <PageIntro eyebrow="ՀԵՏԱԳԾՈՒՄ" title="Հետևեք ձեր առաքմանը" description="Մուտքագրեք հետագծման կամ խմբաքանակի համարը՝ ճանապարհն ու կարգավիճակը դիտելու համար։" />
+    <PageIntro eyebrow={t('ՀԵՏԱԳԾՈՒՄ')} title={t('Հետևեք ձեր առաքմանը')} description={t('Մուտքագրեք հետագծման կամ խմբաքանակի համարը՝ ճանապարհն ու կարգավիճակը դիտելու համար։')} />
     <TrackingForm defaultValue={number} />
-    {!number && <div className="empty suggestions"><CircleHelp size={24} /><p>Փորձեք օրինակով</p><div className="inline-actions">
-      <a className="button outline" href={'#/tracking?number=' + sampleTracking}>Ճանապարհին <ArrowRight size={15} /></a>
-      <a className="button outline" href="#/tracking?number=TRC-AM-10484">Մաքսային խնդիր <ArrowRight size={15} /></a>
+    {!number && <div className="empty suggestions"><CircleHelp size={24} /><p>{t('Փորձեք օրինակով')}</p><div className="inline-actions">
+      <a className="button outline" href={'#/tracking?number=' + sampleTracking}>{t('Ճանապարհին')} <ArrowRight size={15} /></a>
+      <a className="button outline" href="#/tracking?number=TRC-AM-10484">{t('Մաքսային խնդիր')} <ArrowRight size={15} /></a>
     </div></div>}
     {result.loading && <Loading />}
     <ErrorNote>{result.error}</ErrorNote>
-    {result.status === 401 && <a className="button primary" href={'#/login?next=' + encodeURIComponent('/tracking?number=' + encodeURIComponent(number))}>Մուտք գործել <ArrowRight size={17} /></a>}
+    {result.status === 401 && <a className="button primary" href={'#/login?next=' + encodeURIComponent('/tracking?number=' + encodeURIComponent(number))}>{t('Մուտք գործել')} <ArrowRight size={17} /></a>}
     {shipment && <>
-      <div className="section-heading tracking-title"><div><span className="section-kicker"><Package size={15} /> {shipment.number}</span><h2>{shipment.product}</h2><p>{shipment.description}</p></div><Pill shipment={shipment} /></div>
+      <div className="section-heading tracking-title"><div><span className="section-kicker"><Package size={15} /> {shipment.number}</span><h2>{t(shipment.product)}</h2><p>{t(shipment.description)}</p></div><Pill shipment={shipment} /></div>
       <IssueBanner issue={shipment.issue} />
       <RouteCard key={shipment.number} shipment={shipment} />
-      {user && <div className="details-link"><ActionLink to={'/shipment/' + shipment.number}>Առաքման փաստաթղթերը և վճարումները</ActionLink></div>}
+      {user && <div className="details-link"><ActionLink to={'/shipment/' + shipment.number}>{t('Առաքման փաստաթղթերը և վճարումները')}</ActionLink></div>}
       <div className="tracking-bottom">
         <section className="panel history">
-          <h3><Clock3 size={19} /> Իրադարձությունների մատյան</h3>
+          <h3><Clock3 size={19} /> {t('Իրադարձությունների մատյան')}</h3>
           {shipment.events.slice().reverse().map((event) => {
             const stage = stages[event.stage];
             return <div className="history-row" key={event.hash}>
-              <span className="square-icon"><Check size={15} /></span><div><strong>{stage.label}</strong><small>{stagePlace(event.stage, shipment.origin).name} · {stage.description}</small></div>
+              <span className="square-icon"><Check size={15} /></span><div><strong>{t(stage.label)}</strong><small>{t(stagePlace(event.stage, shipment.origin).name)} · {t(stage.description)}</small></div>
               <time dateTime={event.time}>{dateLabel(event.time)}</time>
             </div>;
           })}
           {!shipment.cancelled && shipment.stage < stages.length - 1 && <details className="remaining-stages">
-            <summary>Մնացած փուլերը ({stages.length - 1 - shipment.stage})</summary>
-            <ol>{stages.slice(shipment.stage + 1).map((stage, offset) => <li key={stage.label}>{stage.label} · {stagePlace(shipment.stage + 1 + offset, shipment.origin).name}</li>)}</ol>
+            <summary>{t('Մնացած փուլերը ({count})', { count: stages.length - 1 - shipment.stage })}</summary>
+            <ol>{stages.slice(shipment.stage + 1).map((stage, offset) => <li key={stage.label}>{t(stage.label)} · {t(stagePlace(shipment.stage + 1 + offset, shipment.origin).name)}</li>)}</ol>
           </details>}
         </section>
         <div className="tracking-facts">
           <Passport shipment={shipment} />
-          <section className="panel product-facts"><h3><Package size={19} /> Փաթեթի տվյալներ</h3>
+          <section className="panel product-facts"><h3><Package size={19} /> {t('Փաթեթի տվյալներ')}</h3>
             <dl className="detail-grid">
-              <div><dt>Ծագման երկիր</dt><dd>{places[shipment.origin].country}</dd></div><div><dt>Քանակ</dt><dd>{shipment.quantity} հատ</dd></div>
-              <div><dt>Քաշ</dt><dd>{shipment.weight} կգ</dd></div><div><dt>Չափեր</dt><dd>{shipment.length} × {shipment.width} × {shipment.height} սմ</dd></div>
+              <div><dt>{t('Ծագման երկիր')}</dt><dd>{t(places[shipment.origin].country)}</dd></div><div><dt>{t('Քանակ')}</dt><dd>{t('{count} հատ', { count: shipment.quantity })}</dd></div>
+              <div><dt>{t('Քաշ')}</dt><dd>{t('{weight} կգ', { weight: shipment.weight })}</dd></div><div><dt>{t('Չափեր')}</dt><dd>{t('{size} սմ', { size: shipment.length + ' × ' + shipment.width + ' × ' + shipment.height })}</dd></div>
             </dl>
           </section>
         </div>

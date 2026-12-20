@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import jsQR from 'jsqr';
 import { roleLabels, stagePlace, stages } from '../shared/domain';
 import { api, dateLabel, ErrorNote, Modal, TextField } from './common';
+import { t } from './i18n';
 
 async function labelFor(number) {
   const base = window.location.origin + window.location.pathname;
@@ -14,14 +15,14 @@ export function QrLabel({ shipment, close }) {
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { labelFor(shipment.number).then(setImage).catch(() => setError('Չհաջողվեց ստեղծել QR պիտակը։')); }, [shipment.number]);
-  return <Modal title="Փաթեթի QR պիտակ" close={close}>
+  return <Modal title={t('Փաթեթի QR պիտակ')} close={close}>
     <div className="qr-label">
-      {image && <img src={image} width="216" height="216" alt={'QR պիտակ ' + shipment.number} />}
-      <strong>{shipment.product}</strong><code>{shipment.number} · {shipment.batchId}</code>
-      <span>{shipment.weight} կգ · {shipment.length} × {shipment.width} × {shipment.height} սմ</span>
+      {image && <img src={image} width="216" height="216" alt={t('QR պիտակ {number}', { number: shipment.number })} />}
+      <strong>{t(shipment.product)}</strong><code>{shipment.number} · {shipment.batchId}</code>
+      <span>{t('{weight} կգ', { weight: shipment.weight })} · {t('{size} սմ', { size: shipment.length + ' × ' + shipment.width + ' × ' + shipment.height })}</span>
     </div>
     <ErrorNote>{error}</ErrorNote>
-    {image && <a className="button primary" href={image} download={shipment.number + '.png'}><Download size={17} /> Ներբեռնել QR կոդը</a>}
+    {image && <a className="button primary" href={image} download={shipment.number + '.png'}><Download size={17} /> {t('Ներբեռնել QR կոդը')}</a>}
   </Modal>;
 }
 
@@ -124,16 +125,16 @@ export function TransferModal({ shipment, mode, user, close, onUpdate }) {
     finally { setBusy(false); setMining(false); }
   }
 
-  return <Modal title={mode === 'receive' ? 'Հաստատել ընդունումը' : 'Ստորագրել ուղարկումը'} close={busy ? () => {} : close}>
-    {mining ? <div className="mining" aria-live="polite"><div><LoaderCircle size={34} className="spin" /></div><h3 lang="en">Mining Transaction...</h3><p>Ստեղծվում է փոխանցման նոր բլոկը։</p></div>
+  return <Modal title={mode === 'receive' ? t('Հաստատել ընդունումը') : t('Ստորագրել ուղարկումը')} close={busy ? () => {} : close}>
+    {mining ? <div className="mining" aria-live="polite"><div><LoaderCircle size={34} className="spin" /></div><h3 lang="en">Mining Transaction...</h3><p>{t('Ստեղծվում է փոխանցման նոր բլոկը։')}</p></div>
       : <form onSubmit={submit} className="standard-form modal-form">
-        <div className="transfer-target"><span className="square-icon"><ScanLine size={22} /></span><div><strong>{shipment.number}</strong><small>{next.label} · {target.name}</small></div></div>
+        <div className="transfer-target"><span className="square-icon"><ScanLine size={22} /></span><div><strong>{shipment.number}</strong><small>{t(next.label)} · {t(target.name)}</small></div></div>
         {!scanned ? <div className="scan-box">
           {cameraOpen ? <video ref={video} muted playsInline /> : <QrCode size={45} />}
-          <strong>Սկանավորեք փաթեթի QR պիտակը</strong>
+          <strong>{t('Սկանավորեք փաթեթի QR պիտակը')}</strong>
           <div className="inline-actions">
-            <button type="button" className="button outline" onClick={() => setCameraOpen(!cameraOpen)}><Camera size={17} />{cameraOpen ? 'Անջատել տեսախցիկը' : 'Միացնել տեսախցիկը'}</button>
-            <label className="button outline image-upload"><Upload size={17} /> Վերբեռնել QR նկարը<input type="file" aria-label="Վերբեռնել QR նկարը" accept="image/*" onChange={async (event) => {
+            <button type="button" className="button outline" onClick={() => setCameraOpen(!cameraOpen)}><Camera size={17} />{cameraOpen ? t('Անջատել տեսախցիկը') : t('Միացնել տեսախցիկը')}</button>
+            <label className="button outline image-upload"><Upload size={17} /> {t('Վերբեռնել QR նկարը')}<input type="file" aria-label={t('Վերբեռնել QR նկարը')} accept="image/*" onChange={async (event) => {
               const file = event.target.files[0];
               if (!file) return;
               setCameraOpen(false);
@@ -145,20 +146,20 @@ export function TransferModal({ shipment, mode, user, close, onUpdate }) {
           {/^TRC-AM-1048[234]$/.test(shipment.number) && <button type="button" className="text-link" onClick={async () => {
             setCameraOpen(false);
             await scanImage(await labelFor(shipment.number));
-          }}>Սկանավորել փորձնական QR կոդը</button>}
+          }}>{t('Սկանավորել փորձնական QR կոդը')}</button>}
         </div> : <>
-          <p className="signature-result"><Check size={18} /> QR կոդը հաստատված է</p>
-          <div className="multisig"><span><Fingerprint size={17} /> {shipment.pending ? roleLabels[shipment.pending.role] : user.name}</span><span>{shipment.pending ? 'Ստորագրված է' : '1-ին ստորագրություն'}</span><span><KeyRound size={17} /> {shipment.pending ? user.name : roleLabels[next.role]}</span><span>{shipment.pending ? '2-րդ ստորագրություն' : 'Սպասելու է հաստատման'}</span></div>
+          <p className="signature-result"><Check size={18} /> {t('QR կոդը հաստատված է')}</p>
+          <div className="multisig"><span><Fingerprint size={17} /> {shipment.pending ? t(roleLabels[shipment.pending.role]) : t(user.name)}</span><span>{shipment.pending ? t('Ստորագրված է') : t('1-ին ստորագրություն')}</span><span><KeyRound size={17} /> {shipment.pending ? t(user.name) : t(roleLabels[next.role])}</span><span>{shipment.pending ? t('2-րդ ստորագրություն') : t('Սպասելու է հաստատման')}</span></div>
           {mode === 'dispatch' ? <>
             <div className="form-grid">
-              <TextField label="Լայնություն · GPS" type="number" step="any" value={coords[1]} min="-90" max="90" required onChange={(event) => setCoords([coords[0], event.target.value])} />
-              <TextField label="Երկայնություն · GPS" type="number" step="any" value={coords[0]} min="-180" max="180" required onChange={(event) => setCoords([event.target.value, coords[1]])} />
+              <TextField label={t('Լայնություն · GPS')} type="number" step="any" value={coords[1]} min="-90" max="90" required onChange={(event) => setCoords([coords[0], event.target.value])} />
+              <TextField label={t('Երկայնություն · GPS')} type="number" step="any" value={coords[0]} min="-180" max="180" required onChange={(event) => setCoords([event.target.value, coords[1]])} />
             </div>
-            <button className="text-link" type="button" onClick={locate}><LocateFixed size={17} /> Օգտագործել իմ տեղադրությունը</button>
-            <TextField label="Նշում (ըստ ցանկության)" name="note" maxLength={300} />
+            <button className="text-link" type="button" onClick={locate}><LocateFixed size={17} /> {t('Օգտագործել իմ տեղադրությունը')}</button>
+            <TextField label={t('Նշում (ըստ ցանկության)')} name="note" maxLength={300} />
           </> : <p className="form-hint">GPS · {coords[1].toFixed(4)}, {coords[0].toFixed(4)} · {dateLabel(shipment.pending.time)}</p>}
-          <TextField label="Գաղտնաբառ՝ թվային ստորագրության համար" name="password" type="password" autoComplete="current-password" required />
-          <button className="button primary" type="submit" disabled={busy}><ShieldCheck size={18} /> {mode === 'receive' ? 'Հաստատել ընդունումը' : 'Ստորագրել ուղարկումը'}</button>
+          <TextField label={t('Գաղտնաբառ՝ թվային ստորագրության համար')} name="password" type="password" autoComplete="current-password" required />
+          <button className="button primary" type="submit" disabled={busy}><ShieldCheck size={18} /> {mode === 'receive' ? t('Հաստատել ընդունումը') : t('Ստորագրել ուղարկումը')}</button>
         </>}
         <ErrorNote>{error}</ErrorNote>
       </form>}
