@@ -1,0 +1,64 @@
+/* Preloader overlay. The green backdrop below is copied unchanged from the current preloader. */
+.pl-root {
+  --s: clamp(70px, calc(4.6vw + 36px), 106px);
+  --ink: #2a1f18;
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  overflow: hidden;
+  background: #08271f;
+  will-change: opacity;
+  contain: strict;
+}
+.pl-root .backdrop { position: absolute; inset: 0; background: radial-gradient(ellipse at 48% 34%, #285e48 0%, #104537 35%, #082b25 64%, #041d18 100%); }
+.pl-root .backdrop .waves { opacity: .84; mask-image: radial-gradient(ellipse 55% 65% at center, #0000 10%, #0005 42%, #000 78%); -webkit-mask-image: radial-gradient(ellipse 55% 65% at center, #0000 10%, #0005 42%, #000 78%); }
+.pl-root .surface-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 51%, #002c1d00 42%, #00181039 85%, #001b19a0); }
+
+.pl-stage { position: absolute; inset: 0; perspective: calc(var(--s) * 11); perspective-origin: 50% 50%; pointer-events: none; }
+.pl-shadow {
+  position: absolute; left: 50%; top: calc(50% + var(--s) * .8);
+  width: calc(var(--s) * 1.85); height: calc(var(--s) * .46);
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(closest-side, #00120cb0, #00120c55 45%, #00120c00);
+}
+.pl-cube { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; will-change: transform; }
+.pl-face {
+  position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2);
+  width: var(--s); height: var(--s);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: var(--card, #f2b773); overflow: hidden;
+}
+.pl-inner { background: linear-gradient(180deg, #0000 0%, #2a0f0026 55%, #2a0f0059 100%), var(--card, #93592c); }
+.pl-floor { transform: rotateX(90deg) translateZ(calc(var(--s) / -2 + .5px)); background: radial-gradient(ellipse at 50% 50%, #7d4822, #5a3115); }
+
+.pl-side-tape { position: absolute; left: 38.5%; width: 23%; top: 0; height: 45%; background: var(--paper); }
+.pl-print { position: absolute; display: block; color: var(--ink); }
+.pl-print:not(.pl-recycle) { fill: currentColor; }
+.pl-address { left: 7%; top: 60%; width: 23%; height: auto; }
+.pl-up { left: 52%; top: 69%; width: 16%; height: auto; }
+.pl-glass { left: 70%; top: 70%; width: 14%; height: auto; }
+.pl-up-back { left: 14%; }
+.pl-glass-back { left: 32%; }
+.pl-shipping { left: 21%; top: 36%; width: 56%; height: auto; }
+.pl-recycle { left: 62%; top: 58%; width: 22%; height: auto; }
+
+.pl-top {
+  position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2);
+  width: var(--s); height: var(--s);
+  transform: rotateX(90deg) translateZ(calc(var(--s) / 2));
+  transform-style: preserve-3d;
+}
+.pl-flap { position: absolute; top: 0; height: 100%; width: calc(50% - .6px); transform-style: preserve-3d; }
+.pl-flap-l { left: 0; transform-origin: 0 50%; }
+.pl-flap-r { right: 0; transform-origin: 100% 50%; }
+.pl-flap-out, .pl-flap-in { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.pl-flap-out { background: var(--card); transform-style: preserve-3d; }
+.pl-flap-in { background: var(--inside); transform: rotateY(180deg); }
+.pl-tape {
+  position: absolute; top: 0; height: 100%; width: calc(var(--s) * .23);
+  background: var(--paper);
+  transform: translateZ(.6px);
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+.pl-tape-l { left: calc(var(--s) * .385); }
+.pl-tape-r { left: calc(var(--s) * -.115 - .6px); clip-path: polygon(0 0, 0 0, 0 0); }

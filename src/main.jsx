@@ -9,6 +9,7 @@ import { TrackingPage } from './tracking';
 import { allowedWorkspace, Dashboard, NewShipment, Payments, ShipmentDetail, WorkspaceLayout } from './workspace';
 import { Admin, Reports } from './management';
 import './styles.css';
+import Preloader, { shouldShowPreloader } from './preloader/Preloader';
 
 const links = [['/', 'Գլխավոր'], ['/services', 'Ծառայություններ'], ['/tracking', 'Հետագծում'], ['/quote', 'Հաշվարկել գինը']];
 
@@ -95,3 +96,10 @@ function App() {
 }
 
 createRoot(document.getElementById('root')).render(<App />);
+
+if (shouldShowPreloader()) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const overlay = createRoot(host);
+  overlay.render(<Preloader onDone={() => setTimeout(() => { overlay.unmount(); host.remove(); })} />);
+} else document.getElementById('pl-boot')?.remove();

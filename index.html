@@ -6,9 +6,12 @@
     <meta name="theme-color" content="#0d2520" />
     <meta name="description" content="Հետևեք առաքման ճանապարհին՝ արտադրողից մինչև ստացող։" />
     <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+    <style>#pl-boot{position:fixed;inset:0;z-index:8999;background:radial-gradient(ellipse at 48% 34%,#285e48 0%,#104537 35%,#082b25 64%,#041d18 100%)}</style>
     <title>TraceAM — Առաքումների հետագծում</title>
   </head>
   <body>
+    <div id="pl-boot"></div>
+    <script>var h = location.hash.replace(/^#/, ''); if (h !== '' && h !== '/' && h.indexOf('/?') !== 0) document.getElementById('pl-boot').remove();</script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

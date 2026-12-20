@@ -354,12 +354,14 @@ input[type="checkbox"] { accent-color: #187959; width: 16px; height: 16px; }
   .hero-shipment { width: 294px; }
   .workspace-layout { grid-template-columns: 180px minmax(0, 1fr); }
 }
-@media (max-width: 790px) {
+@media (max-width: 890px) {
   .header-inner { gap: 11px; }
   .header-actions { gap: 8px; }
   .nav-links { gap: 12px; }
   .nav-links a, .login-link { font-size: 11px; }
   .register-link { padding-inline: 9px; font-size: 11px; }
+}
+@media (max-width: 790px) {
   .hero-copy { max-width: min(485px, 72%); padding-top: 45px; padding-bottom: 121px; }
   .hero-inner { min-height: 450px; }
   .hero-shipment { bottom: 16px; width: 245px; padding: 7px 9px; }
@@ -378,19 +380,22 @@ input[type="checkbox"] { accent-color: #187959; width: 16px; height: 16px; }
   .workspace-sidebar nav { display: flex; flex-wrap: wrap; }
   .workspace-identity { display: none; }
 }
-@media (max-width: 630px) {
-  .shell, .auth-page { width: calc(100% - 28px); }
-  .utility-inner { min-height: 31px; font-size: 9px; }
-  .utility-inner > div { gap: 9px; }
-  .utility-language span { display: none; }
-  .header-inner { min-height: 62px; flex-wrap: wrap; gap: 0; }
-  .brand { font-size: 22px; }
-  .brand-icon { width: 35px; height: 35px; }
+@media (max-width: 760px) {
+  .header-inner { flex-wrap: wrap; gap: 0; }
   .hamburger { display: inline-grid !important; }
   .nav-links, .header-actions { display: none; flex: 0 0 100%; }
   .nav-links.visible { display: grid; grid-template-columns: 1fr 1fr; padding-top: 5px; }
   .nav-links a { min-height: 32px; }
   .header-actions.visible { display: flex; padding-block: 9px 13px; }
+}
+@media (max-width: 630px) {
+  .shell, .auth-page { width: calc(100% - 28px); }
+  .utility-inner { min-height: 31px; font-size: 9px; }
+  .utility-inner > div { gap: 9px; }
+  .utility-language span { display: none; }
+  .header-inner { min-height: 62px; }
+  .brand { font-size: 22px; }
+  .brand-icon { width: 35px; height: 35px; }
   .hero-inner { min-height: 0; display: grid; align-content: start; }
   .hero-copy { max-width: 100%; padding: 37px 0 13px; }
   .hero h1 { font-size: clamp(30px, 9.2vw, 50px); margin-top: 14px; }
