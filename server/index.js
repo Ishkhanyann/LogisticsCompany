@@ -1,13 +1,14 @@
 import express from 'express';
 import multer from 'multer';
 import { randomBytes } from 'node:crypto';
-import { calculateRates, custodyTracking, documentLabels, paymentTerms, roleLabels, sampleTracking, shipmentFields, stagePlace, stages, supportedOrigins } from '../shared/domain.js';
-import { change, readDatabase } from './database.js';
-import { account, appendEvent, checkPassword, demoPassword, hash, hosted, makeShipment, signTransfer, transferPayload, uploadedDocument, verifyLedger } from './store.js';
+import { calculateRates, custodyTracking, demoEmail, documentLabels, paymentTerms, roleLabels, sampleTracking, shipmentFields, stagePlace, stages, supportedOrigins } from '../shared/domain.js';
+import { change, getDemoStore, isolatedDemoStore, primaryStore, readDatabase } from './database.js';
+import { acceptsDemoLogin, account, appendEvent, checkPassword, demoPassword, hash, hosted, makeShipment, signTransfer, transferPayload, uploadedDocument, verifyLedger } from './store.js';
 
 const app = express();
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: hosted || process.env.TRACEAM_HTTPS === '1' };
 const demoNumbers = [sampleTracking, custodyTracking, 'TRC-AM-10484'];
+const demoRoles = Object.keys(roleLabels);
 const approvers = ['supervisor', 'admin'];
 const privateDocuments = { ...documentLabels, identity: 'Ինքնությունը հաստատող փաստաթուղթ' };
 const upload = multer({
@@ -60,11 +61,11 @@ function mutate(req, update) {
     req.db = state;
     req.user = activeUser(state, req.sessionKey);
     return update(state);
-  });
+  }, req.store);
 }
 
 function newSession(req, state, user) {
-  const id = randomBytes(32).toString('hex');
+  const id = (req.store === isolatedDemoStore ? 'demo.' : '') + randomBytes(32).toString('hex');
   const now = Date.now();
   for (const [key, session] of Object.entries(state.sessions)) if (session.expires <= now) delete state.sessions[key];
   for (const [key, attempt] of Object.entries(state.attempts)) if (attempt.until <= now) delete state.attempts[key];
@@ -136,19 +137,25 @@ function getUploads(files) {
 
 app.disable('x-powered-by');
 if (hosted) app.set('trust proxy', 1);
-app.use('/api', express.json({ limit: '64kb' }), async (req, res, next) => {
+app.use('/api', express.json({ limit: '64kb' }), (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
-  const id = /(?:^|;\s*)trace_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
+  const id = /(?:^|;\s*)trace_session=((?:demo\.)?[a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
   req.sessionKey = id && hash(id);
-  req.db = await readDatabase();
-  req.user = activeUser(req.db, req.sessionKey);
+  req.store = id?.startsWith('demo.') ? isolatedDemoStore : primaryStore;
   req.body ??= {};
   next();
 });
 
-app.get('/api/me', (req, res) => res.json(req.user ? visibleUser(req.user) : null));
+app.get('/api/demo', async (_req, res) => {
+  const { users } = await readDatabase(await getDemoStore());
+  const roles = users.filter((user) => !user.blocked && acceptsDemoLogin(user)).map((user) => user.role);
+  res.json({ password: demoPassword, roles });
+});
+
 app.post('/api/login', async (req, res) => {
   const email = field(req.body.email).toLowerCase();
+  const demoLogin = req.body.password === demoPassword && demoRoles.some((role) => demoEmail(role) === email);
+  req.store = demoLogin ? await getDemoStore() : primaryStore;
   const key = hash([req.ip, email]);
   const session = await mutate(req, (draft) => {
     const now = Date.now();
@@ -168,6 +175,7 @@ app.post('/api/login', async (req, res) => {
   res.cookie('trace_session', session.id, { ...cookieOptions, maxAge: 12 * 3600000 }).json(session.user);
 });
 app.post('/api/register', async (req, res) => {
+  req.store = primaryStore;
   const name = field(req.body.name, 100);
   const email = field(req.body.email).toLowerCase();
   const { password } = req.body;
@@ -180,6 +188,12 @@ app.post('/api/register', async (req, res) => {
   });
   res.cookie('trace_session', session.id, { ...cookieOptions, maxAge: 12 * 3600000 }).status(201).json(session.user);
 });
+app.use('/api', async (req, _res, next) => {
+  req.db = await readDatabase(req.store);
+  req.user = activeUser(req.db, req.sessionKey);
+  next();
+});
+app.get('/api/me', (req, res) => res.json(req.user ? visibleUser(req.user) : null));
 app.post('/api/logout', async (req, res) => {
   if (req.sessionKey) await mutate(req, (draft) => { delete draft.sessions[req.sessionKey]; });
   res.clearCookie('trace_session', cookieOptions);
@@ -416,9 +430,6 @@ app.post('/api/admin/tariffs', async (req, res) => {
     return Object.assign(tariff, { base, perKg, blocked: req.body.blocked === true });
   });
   res.json(updated);
-});
-app.get('/api/demo', (_req, res) => {
-  res.json({ password: hosted ? null : demoPassword, roles: Object.keys(roleLabels) });
 });
 
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Էջը չի գտնվել։')));

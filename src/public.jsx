@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownRight, ArrowLeft, ArrowRight, Box, Calculator, ChevronRight, CircleHelp, Clock3, Eye, EyeOff, Package, Plane, QrCode, Route, ShieldCheck, Truck, UserRound } from 'lucide-react';
-import { custodyTracking, roleLabels, sampleTracking } from '../shared/domain';
+import { custodyTracking, demoEmail, roleLabels, sampleTracking } from '../shared/domain';
 import { ActionLink, api, dram, ErrorNote, navigate, PageIntro, TextField, useData } from './common';
 import { TrackingForm } from './tracking';
 import heroImage from '../assets/cargo-hero.webp';
@@ -117,11 +117,14 @@ export function QuotePage() {
 export function LoginPage({ register, next, onLogin }) {
   const [demo, toggleDemo] = useState(false);
   const demoData = useData(demo ? '/demo' : null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [credentials, setCredentials] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  function selectDemo(role) {
+    setCredentials({ email: demoEmail(role), password: demoData.data.password });
+    setError('');
+  }
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
@@ -140,11 +143,11 @@ export function LoginPage({ register, next, onLogin }) {
       <div className="square-icon"><UserRound size={23} /></div>
       <h2>{register ? 'Ստեղծել հաշիվ' : 'Մուտք գործել'}</h2>
       {register && <TextField label="Անուն և ազգանուն" name="name" autoComplete="name" required />}
-      <TextField label="Էլ․ հասցե" type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+      <TextField label="Էլ․ հասցե" type="email" name="email" autoComplete="email" value={credentials.email} onChange={(event) => setCredentials({ ...credentials, email: event.target.value })} required />
       <div className="field password-field">
         <label htmlFor="auth-password">Գաղտնաբառ</label>
         <div className="password-input">
-          <input id="auth-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required />
+          <input id="auth-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : undefined} value={credentials.password} onChange={(event) => setCredentials({ ...credentials, password: event.target.value })} required />
           <button className="icon-button" type="button" aria-label={showPassword ? 'Թաքցնել գաղտնաբառը' : 'Ցույց տալ գաղտնաբառը'} onClick={() => setShowPassword((shown) => !shown)}>
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
@@ -156,7 +159,7 @@ export function LoginPage({ register, next, onLogin }) {
       {!register && <div className="demo-list"><button className="text-link" type="button" onClick={() => toggleDemo(!demo)} aria-expanded={demo}>Փորձնական հաշիվներ <ChevronRight size={15} /></button>
         {demo && <><p>Ընտրեք դերը՝ մուտքի դաշտերը լրացնելու համար։</p>
           <ErrorNote>{demoData.error}</ErrorNote>
-          <div>{demoData.data?.roles.map((role) => <button type="button" className="chip" key={role} onClick={() => { setEmail(role + '@trace.am'); setPassword(demoData.data.password ?? ''); }}>{roleLabels[role]}</button>)}</div>
+          <div>{demoData.data?.password && demoData.data.roles.map((role) => <button type="button" className="chip" key={role} onClick={() => selectDemo(role)}>{roleLabels[role]}</button>)}</div>
         </>}
       </div>}
     </form>

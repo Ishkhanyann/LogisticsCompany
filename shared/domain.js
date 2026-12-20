@@ -9,6 +9,8 @@ export const roleLabels = {
   admin: 'Ադմինիստրատոր',
 };
 
+export const demoEmail = (role) => role + '@trace.am';
+
 export const sampleTracking = 'TRC-AM-10482';
 export const custodyTracking = 'TRC-AM-10483';
 

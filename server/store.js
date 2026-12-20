@@ -1,8 +1,8 @@
 import { createHash, generateKeyPairSync, randomBytes, scryptSync, sign, timingSafeEqual, verify } from 'node:crypto';
-import { calculateRates, custodyTracking, origins, roleLabels, sampleTracking, stagePlace } from '../shared/domain.js';
+import { calculateRates, custodyTracking, demoEmail, origins, roleLabels, sampleTracking, stagePlace } from '../shared/domain.js';
 
 export const hosted = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production' && Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
-export const demoPassword = process.env.TRACEAM_DEMO_PASSWORD || (hosted ? null : 'TraceAM2026!');
+export const demoPassword = 'TraceAM2026!';
 const genesis = '0'.repeat(64);
 export const hash = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const identifier = () => randomBytes(12).toString('hex');
@@ -19,6 +19,16 @@ export function account(name, email, password, role) {
 export function checkPassword(user, password) {
   if (!user || typeof password !== 'string' || password.length > 200) return false;
   return timingSafeEqual(scryptSync(password, user.salt, 64), Buffer.from(user.passwordHash, 'hex'));
+}
+
+const demoPasswordChecks = new Map();
+export function acceptsDemoLogin(user) {
+  if (!Object.hasOwn(roleLabels, user.role) || user.email !== demoEmail(user.role)) return false;
+  const cached = demoPasswordChecks.get(user.role);
+  if (cached && cached.hash === user.passwordHash && cached.salt === user.salt) return cached.valid;
+  const valid = checkPassword(user, demoPassword);
+  demoPasswordChecks.set(user.role, { hash: user.passwordHash, salt: user.salt, valid });
+  return valid;
 }
 
 export function signTransfer(payload, user) {
@@ -90,11 +100,12 @@ export function makeShipment(data, user, tariff, docs, number = 'TRC-AM-' + rand
   return shipment;
 }
 
-export function seed() {
-  if (hosted && (!demoPassword || demoPassword.length < 16 || demoPassword === 'TraceAM2026!')) {
+export function seed({ publicDemo = false } = {}) {
+  const password = publicDemo ? demoPassword : process.env.TRACEAM_DEMO_PASSWORD || (hosted ? null : demoPassword);
+  if (hosted && !publicDemo && (!password || password.length < 16 || password === demoPassword)) {
     throw new Error('Set a private TRACEAM_DEMO_PASSWORD of at least 16 characters before provisioning the first hosted database.');
   }
-  const users = Object.keys(roleLabels).map((role) => account(roleLabels[role], role + '@trace.am', demoPassword, role));
+  const users = Object.keys(roleLabels).map((role) => account(roleLabels[role], demoEmail(role), password, role));
   const get = (role) => users.find((user) => user.role === role);
   const example = {
     senderName: 'NordWerk GmbH', senderEmail: 'shipping@example.test', senderAddress: 'Hamburg, Germany', senderPhone: '+49 40 555 0123',
