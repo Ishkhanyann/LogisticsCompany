@@ -33,6 +33,14 @@
 [data-theme=dark] .nav-links a[aria-current]::after { background: #c6ee78; }
 [data-theme=dark] .login-link:hover { color: #c6ee78; }
 [data-theme=dark] .footer { background: #06120f; }
+@media (max-width: 760px) {
+  [data-theme=dark] .menu-panel { background: #10271f; border-color: #284639; box-shadow: 0 22px 40px #00000059; }
+  [data-theme=dark] .menu-panel .nav-links a:hover { background: #163229; }
+  [data-theme=dark] .menu-panel .nav-links a[aria-current] { background: #1c3c30; }
+  [data-theme=dark] .menu-panel .header-actions .login-link { background: #10271f; border-color: #34574a; color: #f0f7ef; }
+  [data-theme=dark] .menu-panel .header-actions .login-link:hover { background: #1c3c30; border-color: #4d7a66; }
+  [data-theme=dark] .menu-backdrop { background: #00000080; }
+}
 
 /* Buttons and links */
 [data-theme=dark] .button.primary { background: #d4f76d; color: #153222; }

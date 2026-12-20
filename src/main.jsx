@@ -32,7 +32,13 @@ function ThemeSwitch() {
 function Header({ user, path, logout, language }) {
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { setExpanded(false); }, [path]);
-  return <header>
+  useEffect(() => {
+    if (!expanded) return;
+    const escape = (event) => { if (event.key === 'Escape') setExpanded(false); };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [expanded]);
+  return <header className={expanded ? 'menu-open' : undefined}>
     <div className="utility"><div className="shell utility-inner">
       <span className="utility-note"><Globe2 size={15} /> {t('Միջազգային առաքումներ դեպի Հայաստան')}</span>
       <div className="utility-controls">
@@ -45,16 +51,20 @@ function Header({ user, path, logout, language }) {
     </div></div>
     <div className="navbar"><div className="shell header-inner">
       <Brand />
-      <button className="icon-button hamburger" type="button" aria-expanded={expanded} aria-label={t('Բացել ընտրացանկը')} onClick={() => setExpanded(!expanded)}>{expanded ? <X size={23} /> : <Menu size={23} />}</button>
-      <nav className={expanded ? 'nav-links visible' : 'nav-links'} aria-label={t('Հիմնական ընտրացանկ')}>
-        {links.map(([to, label]) => <a href={'#' + to} key={to} aria-current={path === to ? 'page' : undefined}>{t(label)}</a>)}
-      </nav>
-      <div className={expanded ? 'header-actions visible' : 'header-actions'}>
-        {user ? <><a className="button primary" href="#/workspace"><UserRound size={16} /> {t('Իմ էջը')}</a><button type="button" className="icon-button" onClick={logout} title={t('Դուրս գալ')} aria-label={t('Դուրս գալ')}><LogOut size={18} /></button></> : <>
-          <a className="login-link" href="#/login"><LogIn size={17} /> {t('Մուտք')}</a><a className="button primary register-link" href="#/register">{t('Գրանցվել')} <ArrowRight size={16} /></a>
-        </>}
+      <button className="icon-button hamburger" type="button" aria-expanded={expanded} aria-controls="site-menu" aria-label={t('Բացել ընտրացանկը')} onClick={() => setExpanded(!expanded)}>{expanded ? <X size={23} /> : <Menu size={23} />}</button>
+      {/* On desktop the panel is transparent to layout (display: contents); on phones it drops down under the navbar. */}
+      <div className={expanded ? 'menu-panel visible' : 'menu-panel'} id="site-menu">
+        <nav className="nav-links" aria-label={t('Հիմնական ընտրացանկ')}>
+          {links.map(([to, label]) => <a href={'#' + to} key={to} aria-current={path === to ? 'page' : undefined}>{t(label)}<ChevronRight className="nav-chevron" size={17} /></a>)}
+        </nav>
+        <div className={'header-actions' + (user ? ' signed-in' : '')}>
+          {user ? <><a className="button primary" href="#/workspace"><UserRound size={16} /> {t('Իմ էջը')}</a><button type="button" className="icon-button" onClick={logout} title={t('Դուրս գալ')} aria-label={t('Դուրս գալ')}><LogOut size={18} /></button></> : <>
+            <a className="login-link" href="#/login"><LogIn size={17} /> {t('Մուտք')}</a><a className="button primary register-link" href="#/register">{t('Գրանցվել')} <ArrowRight size={16} /></a>
+          </>}
+        </div>
       </div>
     </div></div>
+    {expanded && <div className="menu-backdrop" aria-hidden="true" onClick={() => setExpanded(false)} />}
   </header>;
 }
 
