@@ -100,7 +100,6 @@
 
 /* Jelly Radio filters and the shipment table from the preview */
 .queue-tabs:has(.jelly-radio) { display: flex; overflow-x: auto; scrollbar-width: none; }
-.workspace-main > .queue-tabs .jelly-radio { margin-inline-start: calc(var(--jr-pad-x) * -1); }
 .table-panel .queue-tabs:has(.jelly-radio) { margin: 0; padding: 5px 12px 15px; }
 .jelly-radio__skin { --jr-font: 14px; --jr-h: 37px; --jr-px: 19px; font-weight: 640; letter-spacing: -.014em; }
 .table-panel .table-heading { padding: 21px 25px 10px; }
